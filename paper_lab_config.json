@@ -1,0 +1,22 @@
+{
+  "track": "FAST_PAPER_LAB",
+  "live_orders_enabled": false,
+  "timeframe": "15m",
+  "schedule_minutes": 15,
+  "filters": {
+    "atr_ratio_max": 0.95,
+    "atr_pct_min": 0.50,
+    "spread_pct_max": 0.60
+  },
+  "risk": {
+    "tp_pct": 35.0,
+    "sl_pct": -25.0,
+    "max_hold_bars": 4,
+    "risk_per_trade_pct": 1.0
+  },
+  "storage": {
+    "signals_file": "paper_lab_signals.jsonl",
+    "positions_file": "paper_lab_positions.json",
+    "log_file": "paper_lab.log"
+  }
+}

@@ -1,0 +1,38 @@
+name: Fast Paper Lab
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fast-paper-lab
+  cancel-in-progress: false
+
+jobs:
+  run-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run 15m paper lab and win-rate report
+        run: |
+          python3 ./run_fast_paper_lab.py --config ./paper_lab_config.json
+          python3 ./lab_report.py
+
+      - name: Commit updated paper lab state
+        run: |
+          git config user.name "paper-lab-bot"
+          git config user.email "bot@example.local"
+          git add paper_lab_signals.jsonl paper_lab_positions.json paper_lab.log || true
+          git pull --rebase --autostash origin HEAD || true
+          git diff --staged --quiet || (git commit -m "chore: paper lab tick" && git push)

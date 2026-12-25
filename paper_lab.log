@@ -9,3 +9,4 @@
 2026-12-25T21:45:00.504876+00:00 | IDLE | bar_key=15m:2026-12-25 21:30:00+00:00 | sig=NO_SIGNAL | atr_ratio=1.1482 | spread=0.6211 | closed=0 | open=0
 2026-12-25T22:23:05.356396+00:00 | IDLE | bar_key=15m:2026-12-25 22:15:00+00:00 | sig=NO_SIGNAL | atr_ratio=1.0367 | spread=0.4653 | closed=0 | open=0
 2026-12-25T22:59:35.514975+00:00 | IDLE | bar_key=15m:2026-12-25 22:45:00+00:00 | sig=NO_SIGNAL | atr_ratio=1.0455 | spread=0.4257 | closed=0 | open=0
+2026-12-25T23:33:34.026492+00:00 | IDLE | bar_key=15m:2026-12-25 23:30:00+00:00 | sig=NO_SIGNAL | atr_ratio=0.986 | spread=0.3228 | closed=0 | open=0

@@ -61,6 +61,10 @@ def main() -> None:
     reasons = Counter(str(r.get("exit_reason") or "UNKNOWN") for r in closed_trades)
     statuses = Counter(str(r.get("status") or "UNKNOWN") for r in rows)
 
+    rejects = Counter(
+        reason for r in rows for reason in str(r.get("reject_reason") or "").split("|") if reason
+    )
+
     total_closed = len(closed_trades)
     win_rate = (len(wins) / total_closed * 100.0) if total_closed > 0 else None
     avg_pnl = (sum(pnls) / len(pnls)) if pnls else None
@@ -70,6 +74,7 @@ def main() -> None:
     print("=== FAST PAPER LAB REPORT ===")
     print(f"Signals file   : {signals_path} (rows={len(rows)})")
     print(f"Status counts  : {dict(statuses)}")
+    print(f"Reject reasons : {dict(rejects)}")
     print(f"Open positions : {len(open_positions)}")
     print(f"Closed trades  : {total_closed}")
     print(f"Exit reasons   : {dict(reasons)}")

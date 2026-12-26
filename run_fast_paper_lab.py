@@ -112,7 +112,8 @@ def compute_atr_metrics(candles: List[Dict[str, Any]], period: int = 14) -> Dict
     }
 
 
-def fetch_option_quote(mock_mark: Optional[float] = None) -> Dict[str, Any]:
+def fetch_option_quote(mock_mark: Optional[float] = None, symbol: Optional[str] = None) -> Dict[str, Any]:
+    """Quote `symbol` if given (exits), otherwise the tightest-spread BTC option (entries)."""
     if mock_mark is not None:
         spread_pct = 0.25
         return {
@@ -132,6 +133,8 @@ def fetch_option_quote(mock_mark: Optional[float] = None) -> Dict[str, Any]:
         with urllib.request.urlopen(req, timeout=15) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         tickers = payload.get("result") or []
+        if symbol is not None:
+            tickers = [t for t in tickers if t.get("symbol") == symbol]
         btc_opts = [
             t for t in tickers
             if str(t.get("symbol", "")).startswith(("C-BTC-", "P-BTC-"))
@@ -145,7 +148,7 @@ def fetch_option_quote(mock_mark: Optional[float] = None) -> Dict[str, Any]:
             bid = float(q["best_bid"])
             ask = float(q["best_ask"])
             mark = float(t.get("mark_price") or (bid + ask) / 2.0)
-            if bid > 0 and ask >= bid and mark >= 20:
+            if bid > 0 and ask >= bid and (symbol is not None or mark >= 20):
                 spread_pct = ((ask - bid) / mark) * 100.0
                 candidates.append((spread_pct, t.get("symbol"), bid, ask, mark))
         candidates.sort(key=lambda x: x[0])
@@ -166,6 +169,28 @@ def fetch_option_quote(mock_mark: Optional[float] = None) -> Dict[str, Any]:
     return {"symbol": None, "side": None, "bid": None, "ask": None, "mark": None, "spread_pct": None, "source": "unavailable"}
 
 
+def compute_reject_reason(
+    atr_ratio: Optional[float],
+    atr_pct: Optional[float],
+    spread_pct: Optional[float],
+    filters: Dict[str, Any],
+) -> Optional[str]:
+    """Return every failed entry gate joined by '|', or None if all gates pass."""
+    reasons: List[str] = []
+    if atr_ratio is None or atr_pct is None:
+        reasons.append("NO_ATR_DATA")
+    else:
+        if atr_ratio > float(filters["atr_ratio_max"]):
+            reasons.append("ATR_RATIO_HIGH")
+        if atr_pct < float(filters["atr_pct_min"]):
+            reasons.append("ATR_PCT_LOW")
+    if spread_pct is None:
+        reasons.append("NO_OPTION_QUOTE")
+    elif spread_pct > float(filters["spread_pct_max"]):
+        reasons.append("SPREAD_WIDE")
+    return "|".join(reasons) or None
+
+
 def evaluate_exits(
     positions: List[Dict[str, Any]],
     cfg: Dict[str, Any],
@@ -183,9 +208,10 @@ def evaluate_exits(
 
     for pos in positions:
         entry_price = float(pos["entry_price"])
-        quote = fetch_option_quote(mock_mark=mock_mark)
+        quote = fetch_option_quote(mock_mark=mock_mark, symbol=pos.get("symbol"))
         mark = quote.get("mark")
         if mark is None or entry_price <= 0:
+            append_log(log_path, f"EXIT_QUOTE_WARN: no quote for {pos.get('symbol')} | trade_id={pos['trade_id']}")
             still_open.append(pos)
             continue
 
@@ -278,21 +304,18 @@ def main() -> None:
     signal = "NO_SIGNAL"
     status = "IDLE"
     trade_id = None
+    reject_reason: Optional[str] = None
 
     if fetch_warn:
         append_log(log_path, fetch_warn)
 
     if bar_key in seen_keys:
         status = "DUPLICATE_SKIP"
-    elif (
-        atr_ratio is not None
-        and atr_pct is not None
-        and spread_pct is not None
-        and atr_ratio <= float(filters["atr_ratio_max"])
-        and atr_pct >= float(filters["atr_pct_min"])
-        and spread_pct <= float(filters["spread_pct_max"])
-        and quote.get("ask") is not None
-    ):
+        reject_reason = "DUPLICATE_BAR"
+    else:
+        reject_reason = compute_reject_reason(atr_ratio, atr_pct, spread_pct, filters)
+
+    if reject_reason is None:
         signal = "PAPER_FADE_ENTRY"
         status = "OPEN"
         trade_id = make_trade_id(bar_key, quote.get("symbol"))
@@ -322,6 +345,7 @@ def main() -> None:
         "trade_id": trade_id,
         "status": status,
         "signal": signal,
+        "reject_reason": reject_reason,
         "spot": metrics.get("spot"),
         "close_15m": metrics.get("close_15m"),
         "atr_ratio": atr_ratio,
@@ -337,7 +361,7 @@ def main() -> None:
     append_jsonl(signals_path, row)
     append_log(
         log_path,
-        f"{status} | bar_key={bar_key} | sig={signal} | atr_ratio={atr_ratio} | spread={spread_pct} | closed={closed_count} | open={len(positions)}",
+        f"{status} | bar_key={bar_key} | sig={signal} | reject={reject_reason} | atr_ratio={atr_ratio} | atr_pct={atr_pct} | spread={spread_pct} | closed={closed_count} | open={len(positions)}",
     )
     print(json.dumps(row, indent=2))
 

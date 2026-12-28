@@ -1,0 +1,9 @@
+{
+  "name": "DeltaAlgoBot paper trading",
+  "short_name": "DeltaAlgoBot",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f9f9f9",
+  "theme_color": "#f9f9f9",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

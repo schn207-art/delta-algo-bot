@@ -4,9 +4,14 @@
   "timeframe": "15m",
   "schedule_minutes": 15,
   "filters": {
-    "atr_ratio_max": 0.95,
+    "atr_ratio_min": 1.05,
     "atr_pct_min": 0.50,
     "spread_pct_max": 0.60
+  },
+  "option_selection": {
+    "max_moneyness_pct": 2.0,
+    "min_days_to_expiry": 1.0,
+    "max_days_to_expiry": 7.0
   },
   "risk": {
     "tp_pct": 35.0,

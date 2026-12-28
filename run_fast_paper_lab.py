@@ -75,6 +75,27 @@ def fetch_delta_15m_candles(limit: int = 120) -> Tuple[List[Dict[str, Any]], Opt
         return [], f"OHLC_FETCH_WARN: {exc}"
 
 
+def drop_forming_candles(candles: List[Dict[str, Any]], now_ts: float, bar_seconds: int = 900) -> List[Dict[str, Any]]:
+    """Keep only bars whose full interval has elapsed."""
+    return [c for c in candles if int(c["time"]) + bar_seconds <= now_ts]
+
+
+def option_in_range(symbol: str, spot: float, selection: Dict[str, Any], now: datetime) -> bool:
+    """True if a C-BTC-<strike>-<DDMMYY> option is near spot and inside the expiry window."""
+    try:
+        _, _, strike, expiry = symbol.split("-")
+        # Delta India options settle at 12:00 UTC (17:30 IST)
+        expires_at = datetime.strptime(expiry, "%d%m%y").replace(hour=12, tzinfo=timezone.utc)
+        moneyness_pct = abs(float(strike) - spot) / spot * 100.0
+    except (ValueError, ZeroDivisionError):
+        return False
+    days = (expires_at - now).total_seconds() / 86400.0
+    return (
+        moneyness_pct <= float(selection["max_moneyness_pct"])
+        and float(selection["min_days_to_expiry"]) <= days <= float(selection["max_days_to_expiry"])
+    )
+
+
 def compute_atr_metrics(candles: List[Dict[str, Any]], period: int = 14) -> Dict[str, Optional[float]]:
     if len(candles) < period + 2:
         return {"spot": None, "close_15m": None, "atr_pct": None, "atr_ratio": None, "bar_utc": None}
@@ -112,13 +133,18 @@ def compute_atr_metrics(candles: List[Dict[str, Any]], period: int = 14) -> Dict
     }
 
 
-def fetch_option_quote(mock_mark: Optional[float] = None, symbol: Optional[str] = None) -> Dict[str, Any]:
-    """Quote `symbol` if given (exits), otherwise the tightest-spread BTC option (entries)."""
+def fetch_option_quote(
+    mock_mark: Optional[float] = None,
+    symbol: Optional[str] = None,
+    spot: Optional[float] = None,
+    selection: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Quote `symbol` if given (exits), otherwise the tightest-spread option inside `selection` (entries)."""
     if mock_mark is not None:
         spread_pct = 0.25
         return {
             "symbol": "MOCK-BTC-15M-OPT",
-            "side": "FADE_SHORT_VOL",
+            "side": "LONG_OPTION",
             "bid": round(mock_mark * 0.99875, 4),
             "ask": round(mock_mark * 1.00125, 4),
             "mark": float(mock_mark),
@@ -135,13 +161,18 @@ def fetch_option_quote(mock_mark: Optional[float] = None, symbol: Optional[str] 
         tickers = payload.get("result") or []
         if symbol is not None:
             tickers = [t for t in tickers if t.get("symbol") == symbol]
+        else:
+            if spot is None or selection is None:
+                raise ValueError("entry quotes need spot and selection")
+            now = datetime.now(timezone.utc)
+            tickers = [t for t in tickers if option_in_range(str(t.get("symbol", "")), spot, selection, now)]
         btc_opts = [
             t for t in tickers
             if str(t.get("symbol", "")).startswith(("C-BTC-", "P-BTC-"))
             and t.get("quotes", {}).get("best_bid")
             and t.get("quotes", {}).get("best_ask")
         ]
-        # Pick a liquid-looking mid-priced option as fallback paper reference
+        # Pick the tightest-spread option as paper reference
         candidates = []
         for t in btc_opts:
             q = t["quotes"]
@@ -180,8 +211,8 @@ def compute_reject_reason(
     if atr_ratio is None or atr_pct is None:
         reasons.append("NO_ATR_DATA")
     else:
-        if atr_ratio > float(filters["atr_ratio_max"]):
-            reasons.append("ATR_RATIO_HIGH")
+        if atr_ratio < float(filters["atr_ratio_min"]):
+            reasons.append("ATR_RATIO_LOW")
         if atr_pct < float(filters["atr_pct_min"]):
             reasons.append("ATR_PCT_LOW")
     if spread_pct is None:
@@ -288,8 +319,10 @@ def main() -> None:
     positions, closed_count = evaluate_exits(positions, cfg, signals_path, log_path, mock_mark=args.mock_mark)
 
     candles, fetch_warn = fetch_delta_15m_candles(limit=120)
-    metrics = compute_atr_metrics(candles, period=14)
-    quote = fetch_option_quote(mock_mark=args.mock_mark)
+    spot = float(candles[-1]["close"]) if candles else None
+    closed_candles = drop_forming_candles(candles, datetime.now(timezone.utc).timestamp())
+    metrics = compute_atr_metrics(closed_candles, period=14)
+    quote = fetch_option_quote(mock_mark=args.mock_mark, spot=spot, selection=cfg["option_selection"])
 
     tf = cfg.get("timeframe", "15m")
     bar_utc = metrics.get("bar_utc") or utc_now_iso()
@@ -316,7 +349,7 @@ def main() -> None:
         reject_reason = compute_reject_reason(atr_ratio, atr_pct, spread_pct, filters)
 
     if reject_reason is None:
-        signal = "PAPER_FADE_ENTRY"
+        signal = "PAPER_LONG_ENTRY"
         status = "OPEN"
         trade_id = make_trade_id(bar_key, quote.get("symbol"))
         entry_price = float(quote["ask"])
@@ -346,7 +379,7 @@ def main() -> None:
         "status": status,
         "signal": signal,
         "reject_reason": reject_reason,
-        "spot": metrics.get("spot"),
+        "spot": spot,
         "close_15m": metrics.get("close_15m"),
         "atr_ratio": atr_ratio,
         "atr_pct": atr_pct,

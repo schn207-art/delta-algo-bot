@@ -101,3 +101,5 @@
 2026-12-28T10:33:51.782604+00:00 | RUN | 5m candles=10 | opened=0 | closed=0 | open=0
 2026-12-28T11:28:47.940232+00:00 | RUN | 5m candles=11 | opened=0 | closed=0 | open=0
 2026-12-28T11:30:31.135745+00:00 | RUN | 5m candles=1 | opened=0 | closed=0 | open=0
+2026-12-28T12:18:40.685893+00:00 | ENTRY | trade_id=LAB-1BF7F1FA30 | random | C-BTC-47600-311226 | at=2026-12-28T12:05:00+00:00
+2026-12-28T12:18:40.686141+00:00 | RUN | 5m candles=9 | opened=1 | closed=0 | open=1

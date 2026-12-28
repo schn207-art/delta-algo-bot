@@ -1,1 +1,18 @@
-[]
+[
+  {
+    "trade_id": "LAB-1BF7F1FA30",
+    "strategy": "random",
+    "bar_utc": "2026-12-28 12:00:00+00:00",
+    "bar_key": "5m:2026-12-28 12:00:00+00:00",
+    "symbol": "C-BTC-47600-311226",
+    "entry_ts_utc": "2026-12-28T12:05:00+00:00",
+    "entry_price": 1346.4373,
+    "spread_pct": 0.2976,
+    "bars_held": 2,
+    "tp_pct": 35.0,
+    "sl_pct": -25.0,
+    "max_hold_bars": 12,
+    "last_mark": 1381.1551178,
+    "last_pnl_pct": 2.4259
+  }
+]

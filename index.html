@@ -82,6 +82,7 @@ summary { cursor:pointer; font-weight:600; min-height:28px; }
 #ohlc { min-height:20px; margin:8px 0 4px; font-variant-numeric:tabular-nums; }
 #chart { height:530px; }
 .charts > :last-child:nth-child(odd) { grid-column:1/-1; }
+.keyname { margin-right:14px; color:var(--ink); }
 .key { display:inline-block; width:16px; height:0; border-top:2px solid var(--series); vertical-align:middle; margin-right:5px; }
 .book { display:grid; margin-top:10px; font-size:13px; font-variant-numeric:tabular-nums; }
 .lvl { position:relative; display:grid; grid-template-columns:1fr 1fr 1fr; padding:3px 4px; text-align:right; }
@@ -123,9 +124,10 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <div class="market">
       <section class="card">
         <div class="bar-row"><h2>BTCUSD perpetual</h2><div class="range" id="tf" role="group" aria-label="Candle size"></div></div>
+        <label class="pick sub">Strategy <select id="rule"><option value="all">All strategies</option></select></label>
         <p class="sub" id="ohlc"></p>
         <div id="chart"></div>
-        <p class="sub"><span class="key"></span>20-candle average. On the 5m chart this is the line the "Trend + volatility" strategy follows. Blue up arrows are paper buys (C call, P put), grey down arrows are sells.</p>
+        <p class="sub" id="rule-note"></p>
       </section>
       <section class="card"><h2>Order book</h2><p class="sub">BTCUSD, size in contracts of 0.001 BTC</p><div class="book" id="book"></div></section>
     </div>
@@ -265,7 +267,7 @@ function renderCompare(closed) {
   $("compare-note").textContent = "All strategies use the same options, target, stop and time limit, so only the entry rule differs. A strategy worth keeping must beat Random."
     + (b ? ` Backtest: ${b.days} days to ${time(b.to_utc)}, real option prices, ${num(b.spread_pct, 1)}% spread, no exchange fees.` : "");
   const swatch = k => { const i = el("i"); i.style.borderColor = `var(${stratColor(k)})`; return el("span", { class: "legend", style: "margin:0;color:inherit" }, el("span", {}, i, stratName(k))); };
-  $("compare").replaceChildren(table([["Strategy", r => swatch(r.k)], ["Paper trades", r => String(r.live.n), 1], ["Paper win rate", r => pct(r.live.win, 0), 1], ["Paper average PnL", r => signed(r.live.avg), 1],
+  $("compare").replaceChildren(table([["Strategy", r => swatch(r.k)], ["", r => { const b = el("button", { type: "button", class: "small", "aria-label": "Show " + stratName(r.k) + " on the chart" }, "Chart"); b.onclick = () => showRule(r.k); return b; }], ["Paper trades", r => String(r.live.n), 1], ["Paper win rate", r => pct(r.live.win, 0), 1], ["Paper average PnL", r => signed(r.live.avg), 1],
     ["Backtest trades", r => String(r.bt.trades ?? "–"), 1], ["Backtest win rate", r => pct(r.bt.win_rate, 0), 1], ["Backtest average PnL", r => signed(r.bt.avg_pnl), 1],
     ["Likely range", r => isNum(r.bt.low) ? signed(r.bt.low) + " to " + signed(r.bt.high) : "–", 1], ["Backtest verdict", r => verdict(r.bt)]], rows, "No strategies configured"));
 }
@@ -360,6 +362,12 @@ function renderOpen() {
     state.positions, "No open positions. When the bot buys an option, its live PnL shows here."));
 }
 
+function showRule(k) {
+  $("tabs").querySelector("[data-view=market]").click();
+  $("rule").value = k; $("rule").onchange({ target: $("rule") });
+  scrollTo({ top: 0 });
+}
+
 function render() {
   const since = state.days === Infinity ? -Infinity : Date.now() - state.days * 864e5;
   const rows = state.rows.filter(r => r.t >= since && r.timeframe === state.cfg.timeframe);
@@ -389,7 +397,7 @@ function render() {
     lineChart("Volatility change (ATR ratio)", "Above 1 means volatility is rising", pts("atr_ratio"), v => num(v), { v: f.atr_ratio_min, l: "Limit" }),
     reasonChart(bars));
   $("charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw());
-  renderOpen(); drawMarkers(); syncTrades();
+  fillRules(); renderOpen(); drawMarkers(); syncTrades();
   $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Strategy", r => stratName(stratOf(r))], ["Option", r => r.symbol || "–"], ["Type", r => optType(r.symbol)], ["Entry price", r => num(r.entry_price), 1],
     ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"], ["", chartButton]], closed.slice().reverse().slice(0, 100), "No closed trades in this range. They appear here once a paper trade finishes."));
   const said = r => Object.entries(r.decisions || {}).filter(([k, d]) => (state.strategy === "all" || k === state.strategy) && d !== "NO_SETUP").map(([k, d]) => stratName(k) + ": " + d.split("|").map(label).join(", ").toLowerCase()).join("; ") || reasons(r).map(label).join(", ") || "No signal";
@@ -400,8 +408,8 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js"></script>
-<script src="trade-chart.js"></script>
+<script src="market.js?v=6"></script>
+<script src="trade-chart.js?v=6"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

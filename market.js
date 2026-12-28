@@ -1,9 +1,9 @@
 "use strict";
 // Live market view. Uses only Delta Exchange India's public, read-only endpoints; no API key.
 const API = "https://api.india.delta.exchange/v2/";
-const POLL_MS = 5000, CHAIN_MS = 10000, SMA = 20, PAGE = 500, STRIKES = 10;
+const POLL_MS = 5000, CHAIN_MS = 10000, PAGE = 500, STRIKES = 10;
 const FRAMES = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
-const live = { tf: "5m", bars: [], spot: null, held: {}, options: [], expiry: null, view: "market", token: 0, more: true, loadingOld: false };
+const live = { tf: "5m", rule: "all", bars: [], spot: null, held: {}, options: [], expiry: null, view: "market", token: 0, more: true, loadingOld: false };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const big = v => { v = Number(v); return !isFinite(v) ? "–" : v >= 1e6 ? num(v / 1e6, 1) + "M" : v >= 1e4 ? num(v / 1e3, 1) + "K" : num(v, 0); };
 const val = v => v == null || v === "" ? NaN : Number(v);
@@ -31,11 +31,54 @@ const candles = chart.addSeries(LC.CandlestickSeries, { priceFormat: { type: "pr
 const volume = chart.addSeries(LC.HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
 volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.2 } });
-const average = chart.addSeries(LC.LineSeries, { lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 const markers = LC.createSeriesMarkers(candles, []);
 
 const volBar = b => ({ time: b.time, value: b.volume, color: css(b.close >= b.open ? "--good" : "--bad") + "55" });
-const smaAt = i => { let t = 0; for (let k = i - SMA + 1; k <= i; k++) t += live.bars[k].close; return { time: live.bars[i].time, value: t / SMA }; };
+
+/* Indicator lines, matching the rules in strategies.py */
+const ind = {
+  sma: (b, n) => b.map((_, i) => i < n - 1 ? null : mean(b.slice(i - n + 1, i + 1).map(x => x.close))),
+  ema: (b, n) => { let v = null; return b.map(x => v = v == null ? x.close : v + 2 / (n + 1) * (x.close - v)); },
+  // Range of the 20 candles before this one
+  high: (b, n) => b.map((_, i) => i < n ? null : Math.max(...b.slice(i - n, i).map(x => x.high))),
+  low: (b, n) => b.map((_, i) => i < n ? null : Math.min(...b.slice(i - n, i).map(x => x.low))),
+  rsi: (b, n) => {
+    let g = 0, l = 0;
+    return b.map((x, i) => {
+      if (!i) return null;
+      const m = x.close - b[i - 1].close, up = Math.max(m, 0), dn = Math.max(-m, 0);
+      if (i <= n) { g += up / n; l += dn / n; if (i < n) return null; } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; }
+      return g + l ? 100 * g / (g + l) : 50;
+    });
+  },
+};
+const RULES = {
+  all: { text: "Trades from every strategy. The line is the 20-candle average.", lines: [["20-candle average", "--series", b => ind.sma(b, 20)]] },
+  trend_vol: { text: "Buys when volatility rises: a call above the line, a put below it.", lines: [["20-candle average", "--series", b => ind.sma(b, 20)]] },
+  ema_cross: { text: "Buys a call when the fast line crosses above the slow line, a put when it crosses below.", lines: [["Fast EMA (9)", "--series", b => ind.ema(b, 9)], ["Slow EMA (21)", "--s2", b => ind.ema(b, 21)]] },
+  breakout: { text: "Buys a call when a candle closes above the upper line, a put when it closes below the lower line.", lines: [["20-candle high", "--series", b => ind.high(b, 20)], ["20-candle low", "--s2", b => ind.low(b, 20)]] },
+  rsi_reversal: { text: "Buys a call when RSI climbs back above 30, a put when it falls back below 70. It lost money in the backtest.", lines: [["RSI (14)", "--series", b => ind.rsi(b, 14), 1]] },
+  random: { text: "Buys calls and puts by coin flip. It has no indicator; real strategies must beat it.", lines: [] },
+};
+let overlays = [];
+function buildOverlays() {
+  overlays.forEach(o => chart.removeSeries(o.series));
+  overlays = (RULES[live.rule] || RULES.random).lines.map(([name, color, calc, pane]) => {
+    const series = chart.addSeries(LC.LineSeries, { color: css(color), lineWidth: 2, lastValueVisible: !!pane, priceLineVisible: false, crosshairMarkerVisible: false,
+      ...(pane && { priceFormat: { type: "price", precision: 0, minMove: 1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }) }, pane || 0);
+    if (pane) {
+      for (const price of [30, 70]) series.createPriceLine({ price, color: css("--ink2"), lineWidth: 1, lineStyle: LC.LineStyle.Dashed, axisLabelVisible: true, title: "" });
+      chart.panes()[pane].setHeight(110);
+    }
+    return { name, color, calc, series };
+  });
+  $("rule-note").replaceChildren(...overlays.map(o => { const k = el("span", { class: "key" }); k.style.borderTopColor = `var(${o.color})`; return el("span", { class: "keyname" }, k, o.name); }),
+    (RULES[live.rule]?.text || "") + (live.tf === "5m" || live.rule === "random" ? "" : " The bot itself uses 5m candles, so lines on this chart differ from what it sees."), " Up arrows are paper buys (C call, P put), down arrows are sells.");
+  fillOverlays();
+}
+function fillOverlays() {
+  for (const o of overlays) { const v = o.calc(live.bars); o.series.setData(live.bars.flatMap((b, i) => v[i] == null ? [] : [{ time: b.time, value: v[i] }])); }
+}
 function applyChartTheme(target, series) {
   const up = css("--good"), down = css("--bad");
   target.applyOptions({ layout: { background: { color: css("--surface") }, textColor: css("--ink2"), fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif' },
@@ -44,12 +87,11 @@ function applyChartTheme(target, series) {
 }
 function theme() {
   applyChartTheme(chart, candles);
-  average.applyOptions({ color: css("--series") });
-  setBars(); drawMarkers();
+  buildOverlays(); setBars(); drawMarkers();
 }
 function setBars() {
   candles.setData(live.bars); volume.setData(live.bars.map(volBar));
-  average.setData(live.bars.length >= SMA ? live.bars.slice(SMA - 1).map((_, i) => smaAt(i + SMA - 1)) : []);
+  fillOverlays();
 }
 function legend(b) {
   if (!b) { $("ohlc").textContent = ""; return; }
@@ -80,8 +122,8 @@ async function tickChart() {
     if (b.time < last.time) continue;
     if (b.time === last.time) live.bars[live.bars.length - 1] = b; else live.bars.push(b);
     candles.update(b); volume.update(volBar(b));
-    if (live.bars.length >= SMA) average.update(smaAt(live.bars.length - 1));
   }
+  if (fresh.length) fillOverlays();
   if (!hovering) legend(live.bars.at(-1));
 }
 chart.timeScale().subscribeVisibleLogicalRangeChange(async r => {
@@ -99,6 +141,7 @@ function drawMarkers() {
   const step = FRAMES[live.tf], first = live.bars[0].time, out = [];
   const add = (t, m) => { const at = Math.floor(t / 1000 / step) * step; if (at >= first) out.push({ time: at, ...m }); };
   for (const r of state.rows) {
+    if (live.rule !== "all" && stratOf(r) !== live.rule) continue;
     if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: optType(r.symbol || r.best_option?.symbol)[0] });
     if (r.status === "CLOSED") add(r.t, { position: "aboveBar", shape: "arrowDown", color: css("--ink2") });
   }
@@ -184,9 +227,15 @@ async function pollMarket(force) {
 }
 $("tf").replaceChildren(...Object.keys(FRAMES).filter(k => k !== "1m").map(k => {
   const b = el("button", { type: "button", "aria-pressed": String(k === live.tf) }, k);
-  b.onclick = () => { live.tf = k; for (const x of $("tf").children) x.setAttribute("aria-pressed", String(x === b)); live.bars = []; live.token++; loadChart().catch(() => {}); };
+  b.onclick = () => { live.tf = k; for (const x of $("tf").children) x.setAttribute("aria-pressed", String(x === b)); live.bars = []; live.token++; buildOverlays(); loadChart().catch(() => {}); };
   return b;
 }));
+function fillRules() {
+  const keys = ["all", ...stratKeys()];
+  if ([...$("rule").options].map(o => o.value).join() !== keys.join()) $("rule").replaceChildren(...keys.map(k => el("option", { value: k }, k === "all" ? "All strategies" : stratName(k))));
+  $("rule").value = live.rule;
+}
+$("rule").onchange = e => { live.rule = e.target.value; buildOverlays(); drawMarkers(); };
 $("expiry").onchange = e => { live.expiry = e.target.value; renderChain(); loadChain().catch(() => {}); };
 for (const b of $("tabs").children) b.onclick = () => {
   live.view = b.dataset.view;

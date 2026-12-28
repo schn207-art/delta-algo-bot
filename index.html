@@ -22,10 +22,12 @@
   }
 }
 * { box-sizing:border-box; }
-[hidden], main.nodata > :is(section,details,.range) { display:none !important; }
+[hidden], main.nodata .botdata { display:none !important; }
 body { margin:0; background:var(--page); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
-main { max-width:1120px; margin:0 auto; padding:20px 16px 48px; display:grid; gap:16px; transition:opacity .15s; }
-main.loading { opacity:.6; }
+main { max-width:1280px; margin:0 auto; padding:20px 16px 48px; display:grid; gap:16px; }
+.view { display:grid; gap:16px; min-width:0; }
+.botdata { transition:opacity .15s; }
+main.loading .botdata { opacity:.6; }
 header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
 h1 { font-size:20px; margin:0; }
 h2 { font-size:15px; margin:0; }
@@ -45,7 +47,7 @@ button[aria-pressed=true] { background:var(--ink); color:var(--surface); }
 .gate { border-top:1px solid var(--grid); padding-top:8px; }
 .gate b { display:block; font-size:18px; font-weight:600; }
 .ok { color:var(--good-text); } .no { color:var(--bad-text); }
-.range { display:flex; flex-wrap:wrap; gap:8px; }
+.range, .tabs { display:flex; flex-wrap:wrap; gap:8px; }
 .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
 .tiles b { display:block; font-size:26px; font-weight:600; line-height:1.3; }
 .charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
@@ -66,6 +68,33 @@ th,td { text-align:left; padding:8px 12px 8px 0; border-bottom:1px solid var(--g
 th { color:var(--ink2); font-weight:500; }
 .num { text-align:right; }
 summary { cursor:pointer; font-weight:600; min-height:28px; }
+.quote { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 28px; }
+.quote b { display:block; font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
+.quote .price b { font-size:30px; line-height:1.15; }
+.quote .live { margin-left:auto; }
+.tabs button { min-height:44px; }
+.market { display:grid; grid-template-columns:minmax(0,1fr) 290px; gap:16px; }
+.bar-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; justify-content:space-between; }
+.bar-row .range button { min-height:36px; padding:0 12px; }
+#ohlc { min-height:20px; margin:8px 0 4px; font-variant-numeric:tabular-nums; }
+#chart { height:530px; }
+.charts > :last-child:nth-child(odd) { grid-column:1/-1; }
+.key { display:inline-block; width:16px; height:0; border-top:2px solid var(--series); vertical-align:middle; margin-right:5px; }
+.book { display:grid; margin-top:10px; font-size:13px; font-variant-numeric:tabular-nums; }
+.lvl { position:relative; display:grid; grid-template-columns:1fr 1fr 1fr; padding:3px 4px; text-align:right; }
+.lvl > :first-child { text-align:left; }
+.lvl i { position:absolute; inset:1px 0 1px auto; opacity:.14; pointer-events:none; }
+.lvl.ask i { background:var(--bad); } .lvl.bid i { background:var(--good); }
+.mid { padding:7px 4px; border-block:1px solid var(--grid); margin:4px 0; }
+select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:0 10px; }
+#chain th, #chain td { text-align:right; padding:7px 10px; }
+#chain .strike { text-align:center; font-weight:600; background:var(--page); }
+#chain .head { text-align:right; color:var(--ink); }
+#chain .head.puts { text-align:left; }
+#chain .elig { background:color-mix(in srgb, var(--series) 14%, transparent); }
+#chain .spot td { text-align:center; color:var(--ink2); padding:4px; }
+.swatch { display:inline-block; width:14px; height:14px; border-radius:3px; background:color-mix(in srgb, var(--series) 14%, transparent); border:1px solid var(--border); vertical-align:-2px; margin-right:5px; }
+@media (max-width:900px) { .market { grid-template-columns:minmax(0,1fr); } .quote .live { margin-left:0; } #chart { height:360px; } }
 </style>
 </head>
 <body>
@@ -77,15 +106,42 @@ summary { cursor:pointer; font-weight:600; min-height:28px; }
     <button id="refresh" type="button">Refresh</button>
   </header>
   <div class="card notice" id="error" role="alert" hidden></div>
-  <section class="card latest" id="latest" hidden></section>
-  <div class="range" id="range" role="group" aria-label="Time range"></div>
-  <section class="card tiles" id="tiles" aria-label="Results"></section>
-  <section class="charts" id="charts"></section>
-  <section class="card"><h2>Open positions</h2><div id="open"></div></section>
-  <section class="card"><h2>Closed trades</h2><div id="closed"></div></section>
-  <details class="card"><summary>All checks in this range</summary><div id="checks"></div></details>
-  <p class="sub">Times are IST. Limit lines show today's settings; checks before 28 Dec 2026 ran with older rules. PnL is a percentage of the option price and leaves out exchange fees.</p>
+  <section class="card quote" id="quote" aria-label="Live Bitcoin price"></section>
+  <div class="tabs" id="tabs" role="group" aria-label="Pages">
+    <button type="button" data-view="market" aria-pressed="true">Market</button>
+    <button type="button" data-view="options" aria-pressed="false">Options</button>
+    <button type="button" data-view="bot" aria-pressed="false">Bot results</button>
+  </div>
+  <div class="view" id="view-market">
+    <div class="market">
+      <section class="card">
+        <div class="bar-row"><h2>BTCUSD perpetual</h2><div class="range" id="tf" role="group" aria-label="Candle size"></div></div>
+        <p class="sub" id="ohlc"></p>
+        <div id="chart"></div>
+        <p class="sub"><span class="key"></span>20-candle average. On the 15m chart this is the line the bot uses to choose calls or puts. Arrows mark paper trades.</p>
+      </section>
+      <section class="card"><h2>Order book</h2><p class="sub">BTCUSD, size in contracts of 0.001 BTC</p><div class="book" id="book"></div></section>
+    </div>
+    <section class="card latest botdata" id="latest" hidden></section>
+    <section class="card botdata"><h2>Open positions</h2><div id="open"></div></section>
+  </div>
+  <div class="view" id="view-options" hidden>
+    <section class="card">
+      <div class="bar-row"><h2>Bitcoin option chain</h2><label class="sub">Expiry <select id="expiry"></select></label></div>
+      <p class="sub" id="chain-note"></p>
+      <div id="chain"></div>
+    </section>
+  </div>
+  <div class="view" id="view-bot" hidden>
+    <div class="range botdata" id="range" role="group" aria-label="Time range"></div>
+    <section class="card tiles botdata" id="tiles" aria-label="Results"></section>
+    <section class="charts botdata" id="charts"></section>
+    <section class="card botdata"><h2>Closed trades</h2><div id="closed"></div></section>
+    <details class="card botdata"><summary>All checks in this range</summary><div id="checks"></div></details>
+  </div>
+  <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Limit lines show today's settings; checks before 28 Dec 2026 ran with older rules. PnL is a percentage of the option price and leaves out exchange fees.</p>
 </main>
+<script src="vendor/lightweight-charts.js"></script>
 <script>
 "use strict";
 const BASE = "https://raw.githubusercontent.com/schn207-art/delta-algo-bot/main/";
@@ -230,6 +286,13 @@ function reasonChart(rows) {
     })) : el("p", { class: "empty" }, "No reasons recorded in this range"));
 }
 
+function renderOpen() {
+  const now = p => live.held[p.symbol] ?? p.last_mark, gain = p => live.held[p.symbol] != null ? (now(p) - p.entry_price) / p.entry_price * 100 : p.last_pnl_pct;
+  $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Option", p => p.symbol || "–"], ["Type", p => optType(p.symbol)], ["Entry price", p => num(p.entry_price), 1],
+    ["Sell price now", p => num(now(p)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => signed(p.tp_pct) + " / " + signed(p.sl_pct), 1], ["Checks held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1]],
+    state.positions, "No open positions. When the bot buys an option, its live PnL shows here."));
+}
+
 function render() {
   const since = state.days === Infinity ? -Infinity : Date.now() - state.days * 864e5;
   const rows = state.rows.filter(r => r.t >= since);
@@ -255,19 +318,19 @@ function render() {
   cards.push(
     lineChart("Volatility (ATR)", "Percent of price; trades need it above the limit", pts("atr_pct"), v => pct(v), { v: f.atr_pct_min, l: "Limit" }),
     lineChart("Volatility change (ATR ratio)", "Above 1 means volatility is rising", pts("atr_ratio"), v => num(v), { v: f.atr_ratio_min, l: "Limit" }),
-    lineChart("Bitcoin price", "15-minute close, US dollars", pts("close_15m"), v => num(v, 0)), reasonChart(bars));
+    reasonChart(bars));
   $("charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw());
-  $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Option", p => p.symbol || "–"], ["Type", p => optType(p.symbol)], ["Entry price", p => num(p.entry_price), 1],
-    ["Last price", p => num(p.last_mark), 1], ["PnL", p => signed(p.last_pnl_pct), 1], ["Checks held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1]], state.positions, "No open positions"));
+  renderOpen(); drawMarkers();
   $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Option", r => r.symbol || "–"], ["Type", r => optType(r.symbol)], ["Entry price", r => num(r.entry_price), 1],
     ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"]], closed.slice().reverse(), "No closed trades in this range. They appear here once a paper trade finishes."));
   $("checks").replaceChildren(table([["Checked", r => time(r.t)], ["Result", r => r.status === "OPEN" ? "Trade opened" : reasons(r).map(label).join(", ") || "No trade"], ["Trend", r => r.trend || "–"],
     ["Bitcoin close", r => num(r.close_15m, 0), 1], ["ATR", r => pct(r.atr_pct), 1], ["ATR ratio", r => num(r.atr_ratio), 1], ["Spread", r => pct(r.best_option?.spread_pct), 1], ["Option", r => r.best_option?.symbol || "–"]], checks.slice().reverse(), "No checks in this range"));
 }
-$("refresh").onclick = load;
+$("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
-load();
 </script>
+<script src="market.js"></script>
+<script>load();</script>
 </body>
 </html>

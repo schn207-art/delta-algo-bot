@@ -1,0 +1,195 @@
+"use strict";
+// Live market view. Uses only Delta Exchange India's public, read-only endpoints; no API key.
+const API = "https://api.india.delta.exchange/v2/";
+const POLL_MS = 5000, CHAIN_MS = 10000, SMA = 20, PAGE = 500, STRIKES = 10;
+const FRAMES = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
+const live = { tf: "15m", bars: [], spot: null, held: {}, options: [], expiry: null, view: "market", token: 0, more: true, loadingOld: false };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const big = v => { v = Number(v); return !isFinite(v) ? "–" : v >= 1e6 ? num(v / 1e6, 1) + "M" : v >= 1e4 ? num(v / 1e3, 1) + "K" : num(v, 0); };
+const val = v => v == null || v === "" ? NaN : Number(v);
+const clock = (t, o) => new Date(t * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false, ...o });
+
+async function delta(path) {
+  const r = await fetch(API + path, { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error("Delta returned " + r.status);
+  const j = await r.json();
+  if (!j.success) throw new Error("Delta returned an error");
+  return j.result;
+}
+
+/* ---- Chart ---- */
+const LC = LightweightCharts;
+const chart = LC.createChart($("chart"), {
+  autoSize: true,
+  localization: { locale: "en-IN", timeFormatter: t => clock(t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) },
+  timeScale: { timeVisible: true, rightOffset: 4, tickMarkFormatter: (t, k) => k < 3 ? clock(t, k === 0 ? { year: "numeric" } : k === 1 ? { month: "short" } : { day: "numeric", month: "short" }) : clock(t, { hour: "2-digit", minute: "2-digit" }) },
+  crosshair: { mode: LC.CrosshairMode.Normal },
+});
+const candles = chart.addSeries(LC.CandlestickSeries, { priceFormat: { type: "price", precision: 1, minMove: 0.5 } });
+const volume = chart.addSeries(LC.HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+volume.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.2 } });
+const average = chart.addSeries(LC.LineSeries, { lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+const markers = LC.createSeriesMarkers(candles, []);
+
+const volBar = b => ({ time: b.time, value: b.volume, color: css(b.close >= b.open ? "--good" : "--bad") + "55" });
+const smaAt = i => { let t = 0; for (let k = i - SMA + 1; k <= i; k++) t += live.bars[k].close; return { time: live.bars[i].time, value: t / SMA }; };
+function theme() {
+  const up = css("--good"), down = css("--bad");
+  chart.applyOptions({ layout: { background: { color: css("--surface") }, textColor: css("--ink2"), fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif' },
+    grid: { vertLines: { color: css("--grid") }, horzLines: { color: css("--grid") } }, timeScale: { borderColor: css("--axis") }, rightPriceScale: { borderColor: css("--axis") } });
+  candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false });
+  average.applyOptions({ color: css("--series") });
+  setBars(); drawMarkers();
+}
+function setBars() {
+  candles.setData(live.bars); volume.setData(live.bars.map(volBar));
+  average.setData(live.bars.length >= SMA ? live.bars.slice(SMA - 1).map((_, i) => smaAt(i + SMA - 1)) : []);
+}
+function legend(b) {
+  if (!b) { $("ohlc").textContent = ""; return; }
+  const ch = (b.close - b.open) / b.open * 100;
+  $("ohlc").replaceChildren(`${clock(b.time, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  Open ${num(b.open, 1)}  High ${num(b.high, 1)}  Low ${num(b.low, 1)}  Close ${num(b.close, 1)}  `,
+    el("span", { class: ch < 0 ? "no" : "ok" }, signed(ch)), `  Volume ${big(b.volume)}`);
+}
+let hovering = false;
+chart.subscribeCrosshairMove(p => { const b = p.time && p.seriesData.get(candles), i = b ? live.bars.find(x => x.time === p.time) : null; hovering = !!i; legend(i || live.bars.at(-1)); });
+
+async function getBars(start, end) {
+  const r = await delta(`history/candles?resolution=${live.tf}&symbol=BTCUSD&start=${Math.floor(start)}&end=${Math.floor(end)}`);
+  return r.filter(b => [b.time, b.open, b.high, b.low, b.close].every(isNum)).sort((a, b) => a.time - b.time);
+}
+async function loadChart() {
+  const token = ++live.token, step = FRAMES[live.tf], now = Date.now() / 1000;
+  const bars = await getBars(now - PAGE * step, now);
+  if (token !== live.token) return;
+  live.bars = bars; live.more = true; setBars(); drawMarkers(); legend(bars.at(-1));
+  chart.timeScale().setVisibleLogicalRange({ from: bars.length - ($("chart").clientWidth < 600 ? 50 : 110), to: bars.length + 4 });
+}
+async function tickChart() {
+  if (!live.bars.length) return loadChart();
+  const token = live.token, fresh = await getBars(live.bars.at(-1).time, Date.now() / 1000);
+  if (token !== live.token) return;
+  for (const b of fresh) {
+    const last = live.bars.at(-1);
+    if (b.time < last.time) continue;
+    if (b.time === last.time) live.bars[live.bars.length - 1] = b; else live.bars.push(b);
+    candles.update(b); volume.update(volBar(b));
+    if (live.bars.length >= SMA) average.update(smaAt(live.bars.length - 1));
+  }
+  if (!hovering) legend(live.bars.at(-1));
+}
+chart.timeScale().subscribeVisibleLogicalRangeChange(async r => {
+  if (!r || r.from > 10 || !live.more || live.loadingOld || !live.bars.length) return;
+  live.loadingOld = true;
+  const token = live.token, first = live.bars[0].time;
+  try {
+    const old = (await getBars(first - PAGE * FRAMES[live.tf], first - 1)).filter(b => b.time < first);
+    if (token === live.token) { if (old.length) { live.bars = old.concat(live.bars); setBars(); drawMarkers(); } else live.more = false; }
+  } catch { /* the next scroll retries */ }
+  live.loadingOld = false;
+});
+function drawMarkers() {
+  if (!live.bars.length) return;
+  const step = FRAMES[live.tf], first = live.bars[0].time, out = [];
+  const add = (t, m) => { const at = Math.floor(t / 1000 / step) * step; if (at >= first) out.push({ time: at, ...m }); };
+  for (const r of state.rows) {
+    if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: "Buy " + optType(r.best_option?.symbol).toLowerCase() });
+    if (r.status === "CLOSED") add(r.t, { position: "aboveBar", shape: "arrowDown", color: css("--ink2"), text: "Exit " + signed(r.pnl_pct) });
+  }
+  markers.setMarkers(out.sort((a, b) => a.time - b.time));
+}
+
+/* ---- Price strip and order book ---- */
+function renderQuote(q) {
+  const ch = val(q.ltp_change_24h), item = (l, v, c) => el("div", {}, el("span", { class: "sub" }, l), el("b", { class: c || "" }, v));
+  const price = item("BTCUSD last price", num(val(q.close), 1)); price.className = "price";
+  $("quote").replaceChildren(price, item("24h change", signed(ch), ch < 0 ? "no" : "ok"), item("Mark price", num(val(q.mark_price), 1)), item("24h high", num(val(q.high), 1)), item("24h low", num(val(q.low), 1)),
+    item("24h volume", "$" + big(q.turnover_usd)), item("Open interest", "$" + big(q.oi_value_usd)), item("Funding rate", isFinite(val(q.funding_rate)) ? num(val(q.funding_rate), 4) + "%" : "–"),
+    el("span", { class: "sub live", id: "live" }));
+  live.spot = val(q.spot_price);
+}
+function renderBook(b) {
+  const side = list => { let sum = 0; return list.slice(0, 10).map(l => ({ p: val(l.price), s: val(l.size), t: sum += val(l.size) })); };
+  const asks = side(b.sell), bids = side(b.buy), max = Math.max(asks.at(-1)?.t || 0, bids.at(-1)?.t || 0) || 1;
+  const row = (l, c) => { const i = el("i"); i.style.width = l.t / max * 100 + "%"; return el("div", { class: "lvl " + c }, el("span", { class: c === "ask" ? "no" : "ok" }, num(l.p, 1)), el("span", {}, num(l.s, 0)), el("span", {}, num(l.t, 0)), i); };
+  $("book").replaceChildren(el("div", { class: "lvl sub" }, el("span", {}, "Price"), el("span", {}, "Size"), el("span", {}, "Total")),
+    ...asks.slice().reverse().map(l => row(l, "ask")), el("div", { class: "mid sub" }, asks.length && bids.length ? "Spread " + num(asks[0].p - bids[0].p, 1) : "No quotes"), ...bids.map(l => row(l, "bid")));
+}
+
+/* ---- Option chain ---- */
+const parse = s => { const m = /^([CP])-BTC-(\d+)-(\d\d)(\d\d)(\d\d)$/.exec(s); return m && { side: m[1], strike: +m[2], code: m[3] + m[4] + m[5], at: Date.UTC(2000 + +m[5], m[4] - 1, +m[3], 12) }; };
+const optionPath = "tickers?contract_types=call_options,put_options&underlying_asset_symbols=BTC";
+async function loadChain() {
+  const e = live.expiry && live.options.find(x => x.code === live.expiry && x.at > Date.now());
+  const c = live.expiry, date = e && `${c.slice(0, 2)}-${c.slice(2, 4)}-20${c.slice(4)}`;
+  const got = (await delta(optionPath + (date ? "&expiry_date=" + date : ""))).flatMap(o => { const p = parse(o.symbol); return p ? [{ ...o, ...p }] : []; });
+  if (c !== live.expiry) return loadChain();
+  live.options = e ? live.options.filter(x => x.code !== c).concat(got) : got;
+  const dates = [...new Map(live.options.filter(x => x.at > Date.now()).map(x => [x.code, x.at]))].sort((a, b) => a[1] - b[1]);
+  if (!dates.some(d => d[0] === live.expiry)) live.expiry = (dates.find(d => d[1] - Date.now() >= 864e5) || dates[0] || [null])[0];
+  const names = dates.map(([k, at]) => [k, clock(at / 1000, { day: "numeric", month: "short", year: "numeric" })]);
+  if ([...$("expiry").options].map(o => o.value).join() !== names.map(n => n[0]).join()) $("expiry").replaceChildren(...names.map(([k, n]) => el("option", { value: k }, n)));
+  $("expiry").value = live.expiry; renderChain();
+}
+function renderChain() {
+  const list = live.options.filter(o => o.code === live.expiry), spot = live.spot || val(list[0]?.spot_price);
+  if (!list.length || !spot) return;
+  const sel = state.cfg?.option_selection, days = (list[0].at - Date.now()) / 864e5;
+  const okDate = sel && days >= sel.min_days_to_expiry && days <= sel.max_days_to_expiry;
+  const strikes = [...new Set(list.map(o => o.strike))].sort((a, b) => a - b), mid = strikes.findIndex(k => k >= spot), m = mid < 0 ? strikes.length : mid;
+  const shown = strikes.slice(Math.max(0, m - STRIKES), m + STRIKES), old = $("chain").querySelector(".scroll"), left = old?.scrollLeft;
+  const cols = [["OI (BTC)", o => num(val(o.oi), 2)], ["IV", o => isFinite(val(o.mark_vol)) ? num(val(o.mark_vol) * 100, 1) + "%" : "–"], ["Delta", o => num(val(o.greeks?.delta), 2)], ["Mark", o => num(val(o.mark_price), 1)], ["Bid", o => num(val(o.quotes?.best_bid), 1)], ["Ask", o => num(val(o.quotes?.best_ask), 1)]];
+  const right = [cols[4], cols[5], cols[3], cols[2], cols[1], cols[0]];
+  const cells = (o, cs, ok) => cs.map(c => el("td", { class: ok ? "elig" : "" }, o ? c[1](o) : "–"));
+  const body = [];
+  shown.forEach((k, i) => {
+    if (k >= spot && (i === 0 || shown[i - 1] < spot)) body.push(el("tr", { class: "spot" }, el("td", { colspan: 13 }, "Bitcoin index " + num(spot, 1))));
+    const ok = okDate && Math.abs(k - spot) / spot * 100 <= sel.max_moneyness_pct, f = s => list.find(o => o.side === s && o.strike === k);
+    body.push(el("tr", {}, ...cells(f("C"), cols, ok), el("th", { class: "strike", scope: "row" }, num(k, 0)), ...cells(f("P"), right, ok)));
+  });
+  const th = c => el("th", { scope: "col" }, c[0]);
+  const box = el("div", { class: "scroll", tabindex: "0" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", { colspan: 6, class: "head" }, "Calls"), el("th"), el("th", { colspan: 6, class: "head puts" }, "Puts")),
+    el("tr", {}, ...cols.map(th), el("th", { class: "strike", scope: "col" }, "Strike"), ...right.map(th))), el("tbody", {}, ...body)));
+  $("chain").replaceChildren(box);
+  box.scrollLeft = left ?? (box.scrollWidth - box.clientWidth) / 2;
+  $("chain-note").replaceChildren(el("span", { class: "swatch" }), !sel ? "Bot settings not loaded yet." : okDate ? `Shaded strikes are the ones the bot may buy (within ${sel.max_moneyness_pct}% of the Bitcoin price).` : `The bot does not buy this expiry. It buys ${sel.min_days_to_expiry} to ${sel.max_days_to_expiry} days before expiry.`, ` Expires in ${num(days, 1)} days. Showing the ${shown.length} nearest strikes.`);
+}
+
+/* ---- Polling ---- */
+async function loadHeld() {
+  const names = [...new Set(state.positions.map(p => p.symbol).filter(Boolean))];
+  const got = await Promise.all(names.map(n => delta("tickers/" + encodeURIComponent(n)).then(t => [n, val(t.quotes?.best_bid)]).catch(() => [n, NaN])));
+  live.held = Object.fromEntries(got.filter(g => g[1] > 0));
+  if (names.length) renderOpen();
+}
+let busy = false, lastGood = null, lastChain = 0;
+async function pollMarket(force) {
+  if (busy) return; busy = true;
+  const jobs = [delta("tickers/BTCUSD").then(renderQuote)];
+  if (live.view === "market") jobs.push(tickChart(), delta("l2orderbook/BTCUSD?depth=10").then(renderBook), loadHeld());
+  if (live.view === "options" && (force === true || Date.now() - lastChain >= CHAIN_MS)) jobs.push(loadChain().then(() => { lastChain = Date.now(); }));
+  const bad = (await Promise.allSettled(jobs)).find(r => r.status === "rejected");
+  if (!bad) lastGood = Date.now(); else console.warn(bad.reason);
+  if (!$("live")) $("quote").replaceChildren(el("span", { class: "sub live", id: "live" }));
+  const at = lastGood && clock(lastGood / 1000, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  $("live").textContent = bad ? "Live data interrupted, retrying." + (at ? " Last full update " + at : "") : "● Live, updated " + at;
+  $("live").classList.toggle("no", !!bad);
+  busy = false;
+}
+$("tf").replaceChildren(...Object.keys(FRAMES).map(k => {
+  const b = el("button", { type: "button", "aria-pressed": String(k === live.tf) }, k);
+  b.onclick = () => { live.tf = k; for (const x of $("tf").children) x.setAttribute("aria-pressed", String(x === b)); live.bars = []; live.token++; loadChart().catch(() => {}); };
+  return b;
+}));
+$("expiry").onchange = e => { live.expiry = e.target.value; renderChain(); loadChain().catch(() => {}); };
+for (const b of $("tabs").children) b.onclick = () => {
+  live.view = b.dataset.view;
+  for (const x of $("tabs").children) { x.setAttribute("aria-pressed", String(x === b)); $("view-" + x.dataset.view).hidden = x !== b; }
+  if (live.view === "bot") document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw());
+  else pollMarket(true);
+};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMarket(true); });
+setInterval(() => { if (!document.hidden) pollMarket(); }, POLL_MS);
+theme(); pollMarket();

@@ -1,16 +1,36 @@
-﻿import argparse
+"""Fast paper lab: replays every closed candle since the last run. Never places orders.
+
+GitHub starts this job irregularly, so each run catches up on all candles it missed.
+Entries and exits are priced from Delta's 1-minute mark price history at each candle's
+close, plus or minus half of the spread quoted when the job runs.
+"""
+import argparse
 import hashlib
 import json
 import os
-import urllib.error
+import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+API = "https://api.india.delta.exchange/v2"
+FRAME_SECONDS = {"5m": 300, "15m": 900}
+MAX_CATCH_UP_SECONDS = 24 * 3600
+ATR_PERIOD = 14
+
+
+def iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return iso(time.time())
+
+
+def parse_iso(text: str) -> float:
+    return datetime.fromisoformat(text).timestamp()
 
 
 def load_json(path: Path, default: Any) -> Any:
@@ -38,46 +58,28 @@ def append_log(path: Path, message: str) -> None:
         f.write(f"{utc_now_iso()} | {message}\n")
 
 
-def load_seen_bar_keys(signals_path: Path) -> set:
-    seen = set()
-    if not signals_path.exists():
-        return seen
-    for line in signals_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
+def api_get(path: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """GET a public Delta endpoint, retrying twice. Raises if it keeps failing."""
+    url = f"{API}{path}?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "DeltaAlgoBot-Lab/2.0"})
+    for attempt in range(3):
         try:
-            row = json.loads(line)
-            if row.get("status") == "OPEN":
-                continue
-            bk = row.get("bar_key")
-            if bk:
-                seen.add(str(bk))
-        except json.JSONDecodeError:
-            continue
-    return seen
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return json.loads(resp.read().decode("utf-8")).get("result") or []
+        except (OSError, json.JSONDecodeError):
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+    return []
 
 
-def fetch_delta_15m_candles(limit: int = 120) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-    end_ts = int(datetime.now(timezone.utc).timestamp())
-    start_ts = end_ts - limit * 15 * 60
-    url = (
-        "https://api.india.delta.exchange/v2/history/candles"
-        f"?resolution=15m&symbol=BTCUSD&start={start_ts}&end={end_ts}"
-    )
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "DeltaAlgoBot-Lab/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        candles = payload.get("result") or []
-        candles = sorted(candles, key=lambda c: c.get("time", 0))
-        return candles, None
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        return [], f"OHLC_FETCH_WARN: {exc}"
+def fetch_candles(symbol: str, resolution: str, start: float, end: float) -> List[Dict[str, Any]]:
+    rows = api_get("/history/candles", {"resolution": resolution, "symbol": symbol, "start": int(start), "end": int(end)})
+    return sorted(rows, key=lambda c: c["time"])
 
 
-def drop_forming_candles(candles: List[Dict[str, Any]], now_ts: float, bar_seconds: int = 900) -> List[Dict[str, Any]]:
-    """Keep only bars whose full interval has elapsed."""
-    return [c for c in candles if int(c["time"]) + bar_seconds <= now_ts]
+def fetch_option_tickers() -> List[Dict[str, Any]]:
+    return api_get("/tickers", {"contract_types": "call_options,put_options", "underlying_asset_symbols": "BTC"})
 
 
 def compute_trend(candles: List[Dict[str, Any]], period: int) -> Tuple[Optional[str], Optional[float]]:
@@ -109,7 +111,7 @@ def option_in_range(symbol: str, spot: float, selection: Dict[str, Any], now: da
 
 def compute_atr_metrics(candles: List[Dict[str, Any]], period: int = 14) -> Dict[str, Optional[float]]:
     if len(candles) < period + 2:
-        return {"spot": None, "close_15m": None, "atr_pct": None, "atr_ratio": None, "bar_utc": None}
+        return {"spot": None, "atr_pct": None, "atr_ratio": None, "bar_utc": None}
 
     trs: List[float] = []
     for i in range(1, len(candles)):
@@ -137,87 +139,51 @@ def compute_atr_metrics(candles: List[Dict[str, Any]], period: int = 14) -> Dict
     bar_utc = datetime.fromtimestamp(bar_ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:00+00:00")
     return {
         "spot": close_px,
-        "close_15m": close_px,
         "atr_pct": round(atr_pct, 4) if atr_pct is not None else None,
         "atr_ratio": round(atr_ratio, 4) if atr_ratio is not None else None,
         "bar_utc": bar_utc,
     }
 
 
-def fetch_option_quote(
-    mock_mark: Optional[float] = None,
-    symbol: Optional[str] = None,
-    spot: Optional[float] = None,
-    selection: Optional[Dict[str, Any]] = None,
-    trend: Optional[str] = None,
+def pick_option(
+    tickers: List[Dict[str, Any]], trend: Optional[str], spot: float, selection: Dict[str, Any], at: float
 ) -> Dict[str, Any]:
-    """Quote `symbol` if given (exits), otherwise the tightest-spread option inside `selection` (entries).
-
-    Entries buy calls when `trend` is "UP" and puts when it is "DOWN".
-    """
-    if mock_mark is not None:
-        spread_pct = 0.25
-        return {
-            "symbol": "MOCK-BTC-15M-OPT",
-            "side": "LONG_OPTION",
-            "bid": round(mock_mark * 0.99875, 4),
-            "ask": round(mock_mark * 1.00125, 4),
-            "mark": float(mock_mark),
-            "spread_pct": spread_pct,
-            "source": "mock",
-        }
-
-    # Hook: Replace or wire to your existing option_chain_check / fetch_options helper if desired.
-    url = "https://api.india.delta.exchange/v2/tickers?contract_types=call_options,put_options"
-    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "DeltaAlgoBot-Lab/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        tickers = payload.get("result") or []
-        if symbol is not None:
-            tickers = [t for t in tickers if t.get("symbol") == symbol]
-        else:
-            if spot is None or selection is None or trend is None:
-                raise ValueError("entry quotes need spot, selection and trend")
-            now = datetime.now(timezone.utc)
-            prefix = "C-BTC-" if trend == "UP" else "P-BTC-"
-            tickers = [
-                t for t in tickers
-                if str(t.get("symbol", "")).startswith(prefix)
-                and option_in_range(str(t["symbol"]), spot, selection, now)
-            ]
-        btc_opts = [
-            t for t in tickers
-            if str(t.get("symbol", "")).startswith(("C-BTC-", "P-BTC-"))
-            and t.get("quotes", {}).get("best_bid")
-            and t.get("quotes", {}).get("best_ask")
-        ]
-        # Pick the tightest-spread option as paper reference
-        candidates = []
-        for t in btc_opts:
-            q = t["quotes"]
-            bid = float(q["best_bid"])
-            ask = float(q["best_ask"])
+    """Tightest-spread call (trend UP) or put (trend DOWN) inside `selection` as of time `at`."""
+    prefix = {"UP": "C-BTC-", "DOWN": "P-BTC-"}.get(trend or "")
+    best: Optional[Dict[str, Any]] = None
+    if prefix:
+        when = datetime.fromtimestamp(at, tz=timezone.utc)
+        for t in tickers:
+            symbol = str(t.get("symbol", ""))
+            quotes = t.get("quotes") or {}
+            if not symbol.startswith(prefix) or not quotes.get("best_bid") or not quotes.get("best_ask"):
+                continue
+            bid, ask = float(quotes["best_bid"]), float(quotes["best_ask"])
             mark = float(t.get("mark_price") or (bid + ask) / 2.0)
-            if bid > 0 and ask >= bid and (symbol is not None or mark >= 20):
-                spread_pct = ((ask - bid) / mark) * 100.0
-                candidates.append((spread_pct, t.get("symbol"), bid, ask, mark))
-        candidates.sort(key=lambda x: x[0])
-        if candidates:
-            spread_pct, sym, bid, ask, mark = candidates[0]
-            return {
-                "symbol": sym,
-                "side": "P-BTC" if str(sym).startswith("P-BTC") else "C-BTC",
-                "bid": bid,
-                "ask": ask,
-                "mark": mark,
-                "spread_pct": round(spread_pct, 4),
-                "source": "delta_tickers_fallback",
-            }
-    except Exception:
-        pass
+            if bid <= 0 or ask < bid or mark < 20 or not option_in_range(symbol, spot, selection, when):
+                continue
+            spread_pct = round((ask - bid) / mark * 100.0, 4)
+            if best is None or spread_pct < best["spread_pct"]:
+                best = {"symbol": symbol, "spread_pct": spread_pct}
+    return best or {"symbol": None, "spread_pct": None}
 
-    return {"symbol": None, "side": None, "bid": None, "ask": None, "mark": None, "spread_pct": None, "source": "unavailable"}
+
+def make_price_lookup(now: float) -> Callable[[str, float], Optional[float]]:
+    """Return price_at(symbol, ts): the option's mark price at ts, at most 3 minutes old."""
+    cache: Dict[str, Dict[int, float]] = {}
+
+    def price_at(symbol: str, ts: float) -> Optional[float]:
+        if symbol not in cache:
+            start = now - MAX_CATCH_UP_SECONDS - 3600
+            # A 1-minute candle's close is known one minute after its start time
+            cache[symbol] = {int(c["time"]) + 60: float(c["close"]) for c in fetch_candles(f"MARK:{symbol}", "1m", start, now)}
+        for age in range(4):
+            price = cache[symbol].get(int(ts) - 60 * age)
+            if price:
+                return price
+        return None
+
+    return price_at
 
 
 def compute_reject_reason(
@@ -247,71 +213,55 @@ def compute_reject_reason(
 
 def evaluate_exits(
     positions: List[Dict[str, Any]],
+    at: float,
+    bar_seconds: int,
     cfg: Dict[str, Any],
-    signals_path: Path,
-    log_path: Path,
-    mock_mark: Optional[float] = None,
-) -> Tuple[List[Dict[str, Any]], int]:
-    risk_cfg = cfg["risk"]
-    tp_pct = float(risk_cfg["tp_pct"])
-    sl_pct = float(risk_cfg["sl_pct"])
-    max_hold_bars = int(risk_cfg["max_hold_bars"])
-
+    price_at: Callable[[str, float], Optional[float]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Check every position at candle close `at`. Returns (still_open, closed_rows)."""
     still_open: List[Dict[str, Any]] = []
-    closed_count = 0
-
+    closed: List[Dict[str, Any]] = []
     for pos in positions:
-        entry_price = float(pos["entry_price"])
-        quote = fetch_option_quote(mock_mark=mock_mark, symbol=pos.get("symbol"))
-        mark = quote.get("mark")
-        if mark is None or entry_price <= 0:
-            append_log(log_path, f"EXIT_QUOTE_WARN: no quote for {pos.get('symbol')} | trade_id={pos['trade_id']}")
+        mark = price_at(pos["symbol"], at)
+        bars_held = round((at - parse_iso(pos["entry_ts_utc"])) / bar_seconds)
+        pos["bars_held"] = bars_held
+        if mark is None:
             still_open.append(pos)
             continue
-
-        # Exit uses bid/mark conservative reference
-        exit_ref = float(quote.get("bid") or mark)
-        pnl_pct = ((exit_ref - entry_price) / entry_price) * 100.0
-        bars_held = int(pos.get("bars_held", 0)) + 1
-        pos["bars_held"] = bars_held
+        entry_price = float(pos["entry_price"])
+        exit_price = mark * (1 - float(pos["spread_pct"]) / 200.0)
+        pnl_pct = (exit_price - entry_price) / entry_price * 100.0
 
         exit_reason: Optional[str] = None
-        if pnl_pct >= tp_pct:
+        if pnl_pct >= float(pos["tp_pct"]):
             exit_reason = "TP"
-        elif pnl_pct <= sl_pct:
+        elif pnl_pct <= float(pos["sl_pct"]):
             exit_reason = "SL"
-        elif bars_held >= max_hold_bars:
+        elif bars_held >= int(pos["max_hold_bars"]):
             exit_reason = "TIME_STOP"
 
-        if exit_reason:
-            closed_row = {
-                "ts_utc": utc_now_iso(),
-                "track": cfg["track"],
-                "timeframe": cfg["timeframe"],
-                "bar_utc": pos.get("bar_utc"),
-                "bar_key": pos.get("bar_key"),
-                "trade_id": pos["trade_id"],
-                "symbol": pos.get("symbol"),
-                "entry_price": entry_price,
-                "exit_price": round(exit_ref, 4),
-                "pnl_pct": round(pnl_pct, 4),
-                "bars_held": bars_held,
-                "status": "CLOSED",
-                "exit_reason": exit_reason,
-                "live_orders_enabled": False,
-            }
-            append_jsonl(signals_path, closed_row)
-            append_log(
-                log_path,
-                f"EXIT | trade_id={pos['trade_id']} | reason={exit_reason} | pnl_pct={pnl_pct:+.2f}% | bars={bars_held}",
-            )
-            closed_count += 1
-        else:
+        if exit_reason is None:
             pos["last_mark"] = mark
             pos["last_pnl_pct"] = round(pnl_pct, 4)
             still_open.append(pos)
-
-    return still_open, closed_count
+            continue
+        closed.append({
+            "ts_utc": iso(at),
+            "track": cfg["track"],
+            "timeframe": cfg["timeframe"],
+            "bar_key": pos["bar_key"],
+            "trade_id": pos["trade_id"],
+            "symbol": pos["symbol"],
+            "entry_ts_utc": pos["entry_ts_utc"],
+            "entry_price": entry_price,
+            "exit_price": round(exit_price, 4),
+            "pnl_pct": round(pnl_pct, 4),
+            "bars_held": bars_held,
+            "status": "CLOSED",
+            "exit_reason": exit_reason,
+            "live_orders_enabled": False,
+        })
+    return still_open, closed
 
 
 def make_trade_id(bar_key: str, symbol: Optional[str]) -> str:
@@ -319,10 +269,94 @@ def make_trade_id(bar_key: str, symbol: Optional[str]) -> str:
     return "LAB-" + hashlib.sha1(raw).hexdigest()[:10].upper()
 
 
+def last_processed_bar(signals_path: Path, timeframe: str) -> Optional[float]:
+    """Start time of the newest candle already recorded for this timeframe."""
+    latest: Optional[float] = None
+    if not signals_path.exists():
+        return None
+    for line in signals_path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("timeframe") == timeframe and row.get("status") != "CLOSED" and row.get("bar_utc"):
+            started = parse_iso(row["bar_utc"])
+            latest = started if latest is None else max(latest, started)
+    return latest
+
+
+def process_bars(
+    cfg: Dict[str, Any],
+    candles: List[Dict[str, Any]],
+    todo: List[int],
+    positions: List[Dict[str, Any]],
+    tickers: List[Dict[str, Any]],
+    price_at: Callable[[str, float], Optional[float]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Replay the candles at indexes `todo`, oldest first. Returns (positions, new_rows)."""
+    tf, filters, risk = cfg["timeframe"], cfg["filters"], cfg["risk"]
+    bar_seconds = FRAME_SECONDS[tf]
+    sma_period = int(cfg["trend"]["sma_period"])
+    rows: List[Dict[str, Any]] = []
+    for i in todo:
+        history = candles[max(0, i - 100) : i + 1]
+        at = float(candles[i]["time"] + bar_seconds)
+        positions, closed = evaluate_exits(positions, at, bar_seconds, cfg, price_at)
+        rows.extend(closed)
+
+        metrics = compute_atr_metrics(history, period=ATR_PERIOD)
+        trend, sma = compute_trend(history, sma_period)
+        spot = float(candles[i]["close"])
+        option = pick_option(tickers, trend, spot, cfg["option_selection"], at)
+        spread_pct = option["spread_pct"]
+        reject_reason = compute_reject_reason(metrics["atr_ratio"], metrics["atr_pct"], spread_pct, filters, trend)
+        mark = price_at(option["symbol"], at) if reject_reason is None else None
+        if reject_reason is None and mark is None:
+            reject_reason = "NO_OPTION_PRICE"
+
+        bar_utc = metrics["bar_utc"] or iso(candles[i]["time"])
+        bar_key = f"{tf}:{bar_utc}"
+        trade_id = None
+        if reject_reason is None and mark is not None:
+            trade_id = make_trade_id(bar_key, option["symbol"])
+            positions.append({
+                "trade_id": trade_id,
+                "bar_utc": bar_utc,
+                "bar_key": bar_key,
+                "symbol": option["symbol"],
+                "entry_ts_utc": iso(at),
+                "entry_price": round(mark * (1 + spread_pct / 200.0), 4),
+                "spread_pct": spread_pct,
+                "bars_held": 0,
+                "tp_pct": float(risk["tp_pct"]),
+                "sl_pct": float(risk["sl_pct"]),
+                "max_hold_bars": int(risk["max_hold_bars"]),
+            })
+        rows.append({
+            "ts_utc": iso(at),
+            "track": cfg["track"],
+            "timeframe": tf,
+            "bar_utc": bar_utc,
+            "bar_key": bar_key,
+            "trade_id": trade_id,
+            "status": "OPEN" if trade_id else "IDLE",
+            "signal": "PAPER_LONG_ENTRY" if trade_id else "NO_SIGNAL",
+            "reject_reason": reject_reason,
+            "spot": spot,
+            "atr_ratio": metrics["atr_ratio"],
+            "atr_pct": metrics["atr_pct"],
+            "trend": trend,
+            "sma": sma,
+            "best_option": option,
+            "open_positions": len(positions),
+            "live_orders_enabled": False,
+        })
+    return positions, rows
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="15m Fast Paper Lab Runner + TP/SL Exit Tracker")
+    parser = argparse.ArgumentParser(description="Fast paper lab runner (paper trading only)")
     parser.add_argument("--config", default="paper_lab_config.json", help="Path to config JSON")
-    parser.add_argument("--mock-mark", type=float, default=None, help="Optional mock option mark price for testing")
     args = parser.parse_args()
 
     cfg = load_json(Path(args.config), {})
@@ -337,94 +371,41 @@ def main() -> None:
     signals_path = Path(storage["signals_file"])
     positions_path = Path(storage["positions_file"])
     log_path = Path(storage["log_file"])
+    tf = cfg["timeframe"]
+    bar_seconds = FRAME_SECONDS[tf]
+    now = time.time()
 
+    last_bar = last_processed_bar(signals_path, tf)
+    oldest = now - MAX_CATCH_UP_SECONDS
     positions: List[Dict[str, Any]] = load_json(positions_path, [])
-    positions, closed_count = evaluate_exits(positions, cfg, signals_path, log_path, mock_mark=args.mock_mark)
+    try:
+        candles = fetch_candles("BTCUSD", tf, oldest - 101 * bar_seconds, now)
+        closed_bars = [c for c in candles if c["time"] + bar_seconds <= now]
+        if last_bar is None:
+            todo = [len(closed_bars) - 1] if closed_bars else []  # first run: only the newest candle
+        else:
+            todo = [i for i, c in enumerate(closed_bars) if c["time"] > last_bar and c["time"] >= oldest]
+        if not todo:
+            print("No new closed candles.")
+            return
+        # Nothing is written until every price is in, so a failed run is simply retried next time
+        positions, rows = process_bars(cfg, closed_bars, todo, positions, fetch_option_tickers(), make_price_lookup(now))
+    except (OSError, json.JSONDecodeError) as exc:
+        append_log(log_path, f"FETCH_WARN: {exc}; these candles will be retried next run")
+        return
 
-    candles, fetch_warn = fetch_delta_15m_candles(limit=120)
-    spot = float(candles[-1]["close"]) if candles else None
-    closed_candles = drop_forming_candles(candles, datetime.now(timezone.utc).timestamp())
-    metrics = compute_atr_metrics(closed_candles, period=14)
-    trend, sma = compute_trend(closed_candles, int(cfg["trend"]["sma_period"]))
-    quote = fetch_option_quote(
-        mock_mark=args.mock_mark, spot=spot, selection=cfg["option_selection"], trend=trend
-    )
-
-    tf = cfg.get("timeframe", "15m")
-    bar_utc = metrics.get("bar_utc") or utc_now_iso()
-    bar_key = f"{tf}:{bar_utc}"
-
-    seen_keys = load_seen_bar_keys(signals_path)
-    filters = cfg["filters"]
-    atr_ratio = metrics.get("atr_ratio")
-    atr_pct = metrics.get("atr_pct")
-    spread_pct = quote.get("spread_pct")
-
-    signal = "NO_SIGNAL"
-    status = "IDLE"
-    trade_id = None
-    reject_reason: Optional[str] = None
-
-    if fetch_warn:
-        append_log(log_path, fetch_warn)
-
-    if bar_key in seen_keys:
-        status = "DUPLICATE_SKIP"
-        reject_reason = "DUPLICATE_BAR"
-    else:
-        reject_reason = compute_reject_reason(atr_ratio, atr_pct, spread_pct, filters, trend)
-
-    if reject_reason is None:
-        signal = "PAPER_LONG_ENTRY"
-        status = "OPEN"
-        trade_id = make_trade_id(bar_key, quote.get("symbol"))
-        entry_price = float(quote["ask"])
-        pos = {
-            "trade_id": trade_id,
-            "bar_utc": bar_utc,
-            "bar_key": bar_key,
-            "symbol": quote.get("symbol"),
-            "entry_ts_utc": utc_now_iso(),
-            "entry_price": entry_price,
-            "bars_held": 0,
-            "tp_pct": float(cfg["risk"]["tp_pct"]),
-            "sl_pct": float(cfg["risk"]["sl_pct"]),
-            "max_hold_bars": int(cfg["risk"]["max_hold_bars"]),
-        }
-        positions.append(pos)
-
+    for row in rows:
+        append_jsonl(signals_path, row)
+        if row["status"] == "OPEN":
+            append_log(log_path, f"ENTRY | trade_id={row['trade_id']} | {row['best_option']['symbol']} | at={row['ts_utc']}")
+        elif row["status"] == "CLOSED":
+            append_log(log_path, f"EXIT | trade_id={row['trade_id']} | {row['exit_reason']} | pnl_pct={row['pnl_pct']:+.2f}% | at={row['ts_utc']}")
     save_json(positions_path, positions)
-
-    row = {
-        "ts_utc": utc_now_iso(),
-        "track": cfg["track"],
-        "timeframe": tf,
-        "bar_utc": bar_utc,
-        "bar_key": bar_key,
-        "trade_id": trade_id,
-        "status": status,
-        "signal": signal,
-        "reject_reason": reject_reason,
-        "spot": spot,
-        "close_15m": metrics.get("close_15m"),
-        "atr_ratio": atr_ratio,
-        "atr_pct": atr_pct,
-        "trend": trend,
-        "sma": sma,
-        "best_option": quote,
-        "spread_gate_pass": (spread_pct is not None and spread_pct <= float(filters["spread_pct_max"])),
-        "exit_reason": None,
-        "pnl_pct": None,
-        "closed_exits_this_run": closed_count,
-        "open_positions": len(positions),
-        "live_orders_enabled": False,
-    }
-    append_jsonl(signals_path, row)
-    append_log(
-        log_path,
-        f"{status} | bar_key={bar_key} | sig={signal} | reject={reject_reason} | trend={trend} | atr_ratio={atr_ratio} | atr_pct={atr_pct} | spread={spread_pct} | closed={closed_count} | open={len(positions)}",
-    )
-    print(json.dumps(row, indent=2))
+    opened = sum(r["status"] == "OPEN" for r in rows)
+    closed = sum(r["status"] == "CLOSED" for r in rows)
+    summary = f"RUN | {tf} candles={len(todo)} | opened={opened} | closed={closed} | open={len(positions)}"
+    append_log(log_path, summary)
+    print(summary)
 
 
 if __name__ == "__main__":

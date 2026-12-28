@@ -118,7 +118,7 @@ select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); backgr
         <div class="bar-row"><h2>BTCUSD perpetual</h2><div class="range" id="tf" role="group" aria-label="Candle size"></div></div>
         <p class="sub" id="ohlc"></p>
         <div id="chart"></div>
-        <p class="sub"><span class="key"></span>20-candle average. On the 15m chart this is the line the bot uses to choose calls or puts. Arrows mark paper trades.</p>
+        <p class="sub"><span class="key"></span>20-candle average. On the 5m chart this is the line the bot uses to choose calls or puts. Arrows mark paper trades.</p>
       </section>
       <section class="card"><h2>Order book</h2><p class="sub">BTCUSD, size in contracts of 0.001 BTC</p><div class="book" id="book"></div></section>
     </div>
@@ -139,7 +139,7 @@ select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); backgr
     <section class="card botdata"><h2>Closed trades</h2><div id="closed"></div></section>
     <details class="card botdata"><summary>All checks in this range</summary><div id="checks"></div></details>
   </div>
-  <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Limit lines show today's settings; checks before 28 Dec 2026 ran with older rules. PnL is a percentage of the option price and leaves out exchange fees.</p>
+  <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Bot results cover the current 5-minute strategy only. PnL is a percentage of the option price and leaves out exchange fees.</p>
 </main>
 <script src="vendor/lightweight-charts.js"></script>
 <script>
@@ -150,7 +150,7 @@ const RANGES = [["24 hours", 1], ["3 days", 3], ["7 days", 7], ["All", Infinity]
 const REASONS = {
   ATR_RATIO_LOW: "Volatility not rising", ATR_RATIO_HIGH: "Volatility rising (old rule)",
   ATR_PCT_LOW: "Volatility too low", SPREAD_WIDE: "Spread too wide", NO_TREND: "No clear trend",
-  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", DUPLICATE_BAR: "Candle already checked",
+  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", NO_OPTION_PRICE: "Option price missing", DUPLICATE_BAR: "Candle already checked",
 };
 const EXITS = { TP: "Target hit", SL: "Stop loss", TIME_STOP: "Time limit" };
 const $ = id => document.getElementById(id);
@@ -289,13 +289,13 @@ function reasonChart(rows) {
 function renderOpen() {
   const now = p => live.held[p.symbol] ?? p.last_mark, gain = p => live.held[p.symbol] != null ? (now(p) - p.entry_price) / p.entry_price * 100 : p.last_pnl_pct;
   $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Option", p => p.symbol || "–"], ["Type", p => optType(p.symbol)], ["Entry price", p => num(p.entry_price), 1],
-    ["Sell price now", p => num(now(p)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => signed(p.tp_pct) + " / " + signed(p.sl_pct), 1], ["Checks held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1]],
+    ["Sell price now", p => num(now(p)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => signed(p.tp_pct) + " / " + signed(p.sl_pct), 1], ["Candles held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1]],
     state.positions, "No open positions. When the bot buys an option, its live PnL shows here."));
 }
 
 function render() {
   const since = state.days === Infinity ? -Infinity : Date.now() - state.days * 864e5;
-  const rows = state.rows.filter(r => r.t >= since);
+  const rows = state.rows.filter(r => r.t >= since && r.timeframe === state.cfg.timeframe);
   const checks = rows.filter(r => r.status !== "CLOSED"), bars = checks.filter(r => r.status !== "DUPLICATE_SKIP");
   const byId = new Map(); rows.filter(r => r.status === "CLOSED").forEach((r, i) => byId.set(r.trade_id || "row" + i, r));
   const closed = [...byId.values()], pnl = closed.map(r => r.pnl_pct).filter(isNum), wins = pnl.filter(p => p > 0);
@@ -310,7 +310,7 @@ function render() {
     tile("Closed trades", String(closed.length), closed.length < TARGET_TRADES ? "need at least " + TARGET_TRADES + " to judge" : "enough for a first look"),
     tile("Win rate", pnl.length ? pct(wins.length / pnl.length * 100, 0) : "–", pnl.length ? wins.length + " won, " + (pnl.length - wins.length) + " lost" : "no closed trades yet"),
     tile("Average PnL per trade", signed(mean(pnl)), pnl.length ? "win " + signed(mean(wins)) + ", loss " + signed(mean(pnl.filter(p => p <= 0))) : "no closed trades yet"),
-    tile("Open now", String(state.positions.length), bars.length + " candles checked in range"));
+    tile("Open now", String(state.positions.length), bars.length + " five-minute candles checked"));
   let sum = 0; const eq = closed.filter(r => isNum(r.pnl_pct)).map((r, i) => ({ x: i + 1, y: sum += r.pnl_pct, l: "Trade " + (i + 1) }));
   const f = state.cfg.filters, pts = k => bars.filter(r => isNum(r[k])).map(r => ({ x: r.t, y: r[k] }));
   const cards = [];
@@ -324,7 +324,7 @@ function render() {
   $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Option", r => r.symbol || "–"], ["Type", r => optType(r.symbol)], ["Entry price", r => num(r.entry_price), 1],
     ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"]], closed.slice().reverse(), "No closed trades in this range. They appear here once a paper trade finishes."));
   $("checks").replaceChildren(table([["Checked", r => time(r.t)], ["Result", r => r.status === "OPEN" ? "Trade opened" : reasons(r).map(label).join(", ") || "No trade"], ["Trend", r => r.trend || "–"],
-    ["Bitcoin close", r => num(r.close_15m, 0), 1], ["ATR", r => pct(r.atr_pct), 1], ["ATR ratio", r => num(r.atr_ratio), 1], ["Spread", r => pct(r.best_option?.spread_pct), 1], ["Option", r => r.best_option?.symbol || "–"]], checks.slice().reverse(), "No checks in this range"));
+    ["Bitcoin close", r => num(r.close_15m ?? r.spot, 0), 1], ["ATR", r => pct(r.atr_pct), 1], ["ATR ratio", r => num(r.atr_ratio), 1], ["Spread", r => pct(r.best_option?.spread_pct), 1], ["Option", r => r.best_option?.symbol || "–"]], checks.slice().reverse(), "No checks in this range"));
 }
 $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw()); } });

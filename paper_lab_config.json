@@ -1,12 +1,12 @@
 {
   "track": "FAST_PAPER_LAB",
   "live_orders_enabled": false,
-  "timeframe": "15m",
+  "timeframe": "5m",
   "schedule_minutes": 15,
   "filters": {
     "atr_ratio_min": 1.05,
-    "atr_pct_min": 0.30,
-    "spread_pct_max": 0.60
+    "atr_pct_min": 0.20,
+    "spread_pct_max": 1.50
   },
   "trend": {
     "sma_period": 20
@@ -19,7 +19,7 @@
   "risk": {
     "tp_pct": 35.0,
     "sl_pct": -25.0,
-    "max_hold_bars": 4,
+    "max_hold_bars": 12,
     "risk_per_trade_pct": 1.0
   },
   "storage": {

@@ -3,7 +3,7 @@
 const API = "https://api.india.delta.exchange/v2/";
 const POLL_MS = 5000, CHAIN_MS = 10000, SMA = 20, PAGE = 500, STRIKES = 10;
 const FRAMES = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
-const live = { tf: "15m", bars: [], spot: null, held: {}, options: [], expiry: null, view: "market", token: 0, more: true, loadingOld: false };
+const live = { tf: "5m", bars: [], spot: null, held: {}, options: [], expiry: null, view: "market", token: 0, more: true, loadingOld: false };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const big = v => { v = Number(v); return !isFinite(v) ? "–" : v >= 1e6 ? num(v / 1e6, 1) + "M" : v >= 1e4 ? num(v / 1e3, 1) + "K" : num(v, 0); };
 const val = v => v == null || v === "" ? NaN : Number(v);

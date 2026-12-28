@@ -1,34 +1,18 @@
 [
   {
-    "trade_id": "LAB-15BFC8500C",
+    "trade_id": "LAB-917641C402",
     "strategy": "trend_vol",
-    "bar_utc": "2026-12-28 13:30:00+00:00",
-    "bar_key": "5m:2026-12-28 13:30:00+00:00",
-    "symbol": "C-BTC-48400-311226",
-    "entry_ts_utc": "2026-12-28T13:35:00+00:00",
-    "entry_price": 1167.8716,
-    "spread_pct": 1.1823,
-    "bars_held": 11,
+    "bar_utc": "2026-12-28 14:35:00+00:00",
+    "bar_key": "5m:2026-12-28 14:35:00+00:00",
+    "symbol": "P-BTC-49000-311226",
+    "entry_ts_utc": "2026-12-28T14:40:00+00:00",
+    "entry_price": 1337.0334,
+    "spread_pct": 0.5313,
+    "bars_held": 9,
     "tp_pct": 35.0,
     "sl_pct": -25.0,
     "max_hold_bars": 12,
-    "last_mark": 1031.80520678,
-    "last_pnl_pct": -12.1731
-  },
-  {
-    "trade_id": "LAB-4847F7E20C",
-    "strategy": "rsi_reversal",
-    "bar_utc": "2026-12-28 13:45:00+00:00",
-    "bar_key": "5m:2026-12-28 13:45:00+00:00",
-    "symbol": "P-BTC-49200-311226",
-    "entry_ts_utc": "2026-12-28T13:50:00+00:00",
-    "entry_price": 1331.5863,
-    "spread_pct": 0.5266,
-    "bars_held": 8,
-    "tp_pct": 35.0,
-    "sl_pct": -25.0,
-    "max_hold_bars": 12,
-    "last_mark": 1426.57983897,
-    "last_pnl_pct": 6.8518
+    "last_mark": 1192.82603926,
+    "last_pnl_pct": -11.0226
   }
 ]

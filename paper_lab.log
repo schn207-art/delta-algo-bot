@@ -87,3 +87,4 @@
 2026-12-28T06:39:11.511059+00:00 | IDLE | bar_key=15m:2026-12-28 06:15:00+00:00 | sig=NO_SIGNAL | reject=ATR_RATIO_LOW|ATR_PCT_LOW | atr_ratio=0.9393 | atr_pct=0.2741 | spread=0.4575 | closed=0 | open=0
 2026-12-28T06:51:37.388364+00:00 | IDLE | bar_key=15m:2026-12-28 06:30:00+00:00 | sig=NO_SIGNAL | reject=ATR_PCT_LOW | atr_ratio=1.059 | atr_pct=0.2912 | spread=0.4545 | closed=0 | open=0
 2026-12-28T06:54:58.884716+00:00 | DUPLICATE_SKIP | bar_key=15m:2026-12-28 06:30:00+00:00 | sig=NO_SIGNAL | reject=DUPLICATE_BAR | trend=DOWN | atr_ratio=1.059 | atr_pct=0.2912 | spread=0.5258 | closed=0 | open=0
+2026-12-28T07:05:44.927932+00:00 | IDLE | bar_key=15m:2026-12-28 06:45:00+00:00 | sig=NO_SIGNAL | reject=ATR_RATIO_LOW | trend=DOWN | atr_ratio=1.0374 | atr_pct=0.3012 | spread=0.4789 | closed=0 | open=0

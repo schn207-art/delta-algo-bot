@@ -1,21 +1,5 @@
 [
   {
-    "trade_id": "LAB-0FE94022CB",
-    "strategy": "ema_cross",
-    "bar_utc": "2026-12-28 22:20:00+00:00",
-    "bar_key": "5m:2026-12-28 22:20:00+00:00",
-    "symbol": "P-BTC-49200-311226",
-    "entry_ts_utc": "2026-12-28T22:25:00+00:00",
-    "entry_price": 1218.1337,
-    "spread_pct": 0.3536,
-    "bars_held": 5,
-    "tp_pct": 35.0,
-    "sl_pct": -25.0,
-    "max_hold_bars": 12,
-    "last_mark": 1170.82092222,
-    "last_pnl_pct": -4.054
-  },
-  {
     "trade_id": "LAB-E511D6C360",
     "strategy": "breakout",
     "bar_utc": "2026-12-28 22:30:00+00:00",
@@ -24,11 +8,11 @@
     "entry_ts_utc": "2026-12-28T22:35:00+00:00",
     "entry_price": 1271.0818,
     "spread_pct": 0.3536,
-    "bars_held": 3,
+    "bars_held": 11,
     "tp_pct": 35.0,
     "sl_pct": -25.0,
     "max_hold_bars": 12,
-    "last_mark": 1170.82092222,
-    "last_pnl_pct": -8.0507
+    "last_mark": 1071.95677475,
+    "last_pnl_pct": -15.8149
   }
 ]

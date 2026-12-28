@@ -8,6 +8,9 @@
     "atr_pct_min": 0.30,
     "spread_pct_max": 0.60
   },
+  "trend": {
+    "sma_period": 20
+  },
   "option_selection": {
     "max_moneyness_pct": 2.0,
     "min_days_to_expiry": 1.0,

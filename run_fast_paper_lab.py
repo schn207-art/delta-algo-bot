@@ -80,6 +80,17 @@ def drop_forming_candles(candles: List[Dict[str, Any]], now_ts: float, bar_secon
     return [c for c in candles if int(c["time"]) + bar_seconds <= now_ts]
 
 
+def compute_trend(candles: List[Dict[str, Any]], period: int) -> Tuple[Optional[str], Optional[float]]:
+    """Return ("UP" | "DOWN" | None, sma) from the last close versus its simple moving average."""
+    if len(candles) < period:
+        return None, None
+    closes = [float(c["close"]) for c in candles[-period:]]
+    sma = sum(closes) / period
+    if closes[-1] == sma:
+        return None, round(sma, 2)
+    return ("UP" if closes[-1] > sma else "DOWN"), round(sma, 2)
+
+
 def option_in_range(symbol: str, spot: float, selection: Dict[str, Any], now: datetime) -> bool:
     """True if a C-BTC-<strike>-<DDMMYY> option is near spot and inside the expiry window."""
     try:
@@ -138,8 +149,12 @@ def fetch_option_quote(
     symbol: Optional[str] = None,
     spot: Optional[float] = None,
     selection: Optional[Dict[str, Any]] = None,
+    trend: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Quote `symbol` if given (exits), otherwise the tightest-spread option inside `selection` (entries)."""
+    """Quote `symbol` if given (exits), otherwise the tightest-spread option inside `selection` (entries).
+
+    Entries buy calls when `trend` is "UP" and puts when it is "DOWN".
+    """
     if mock_mark is not None:
         spread_pct = 0.25
         return {
@@ -162,10 +177,15 @@ def fetch_option_quote(
         if symbol is not None:
             tickers = [t for t in tickers if t.get("symbol") == symbol]
         else:
-            if spot is None or selection is None:
-                raise ValueError("entry quotes need spot and selection")
+            if spot is None or selection is None or trend is None:
+                raise ValueError("entry quotes need spot, selection and trend")
             now = datetime.now(timezone.utc)
-            tickers = [t for t in tickers if option_in_range(str(t.get("symbol", "")), spot, selection, now)]
+            prefix = "C-BTC-" if trend == "UP" else "P-BTC-"
+            tickers = [
+                t for t in tickers
+                if str(t.get("symbol", "")).startswith(prefix)
+                and option_in_range(str(t["symbol"]), spot, selection, now)
+            ]
         btc_opts = [
             t for t in tickers
             if str(t.get("symbol", "")).startswith(("C-BTC-", "P-BTC-"))
@@ -205,6 +225,7 @@ def compute_reject_reason(
     atr_pct: Optional[float],
     spread_pct: Optional[float],
     filters: Dict[str, Any],
+    trend: Optional[str],
 ) -> Optional[str]:
     """Return every failed entry gate joined by '|', or None if all gates pass."""
     reasons: List[str] = []
@@ -215,9 +236,11 @@ def compute_reject_reason(
             reasons.append("ATR_RATIO_LOW")
         if atr_pct < float(filters["atr_pct_min"]):
             reasons.append("ATR_PCT_LOW")
-    if spread_pct is None:
+    if trend is None:
+        reasons.append("NO_TREND")
+    elif spread_pct is None:
         reasons.append("NO_OPTION_QUOTE")
-    elif spread_pct > float(filters["spread_pct_max"]):
+    if spread_pct is not None and spread_pct > float(filters["spread_pct_max"]):
         reasons.append("SPREAD_WIDE")
     return "|".join(reasons) or None
 
@@ -322,7 +345,10 @@ def main() -> None:
     spot = float(candles[-1]["close"]) if candles else None
     closed_candles = drop_forming_candles(candles, datetime.now(timezone.utc).timestamp())
     metrics = compute_atr_metrics(closed_candles, period=14)
-    quote = fetch_option_quote(mock_mark=args.mock_mark, spot=spot, selection=cfg["option_selection"])
+    trend, sma = compute_trend(closed_candles, int(cfg["trend"]["sma_period"]))
+    quote = fetch_option_quote(
+        mock_mark=args.mock_mark, spot=spot, selection=cfg["option_selection"], trend=trend
+    )
 
     tf = cfg.get("timeframe", "15m")
     bar_utc = metrics.get("bar_utc") or utc_now_iso()
@@ -346,7 +372,7 @@ def main() -> None:
         status = "DUPLICATE_SKIP"
         reject_reason = "DUPLICATE_BAR"
     else:
-        reject_reason = compute_reject_reason(atr_ratio, atr_pct, spread_pct, filters)
+        reject_reason = compute_reject_reason(atr_ratio, atr_pct, spread_pct, filters, trend)
 
     if reject_reason is None:
         signal = "PAPER_LONG_ENTRY"
@@ -383,6 +409,8 @@ def main() -> None:
         "close_15m": metrics.get("close_15m"),
         "atr_ratio": atr_ratio,
         "atr_pct": atr_pct,
+        "trend": trend,
+        "sma": sma,
         "best_option": quote,
         "spread_gate_pass": (spread_pct is not None and spread_pct <= float(filters["spread_pct_max"])),
         "exit_reason": None,
@@ -394,7 +422,7 @@ def main() -> None:
     append_jsonl(signals_path, row)
     append_log(
         log_path,
-        f"{status} | bar_key={bar_key} | sig={signal} | reject={reject_reason} | atr_ratio={atr_ratio} | atr_pct={atr_pct} | spread={spread_pct} | closed={closed_count} | open={len(positions)}",
+        f"{status} | bar_key={bar_key} | sig={signal} | reject={reject_reason} | trend={trend} | atr_ratio={atr_ratio} | atr_pct={atr_pct} | spread={spread_pct} | closed={closed_count} | open={len(positions)}",
     )
     print(json.dumps(row, indent=2))
 

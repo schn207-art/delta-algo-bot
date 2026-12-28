@@ -94,6 +94,10 @@ select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); backgr
 #chain .elig { background:color-mix(in srgb, var(--series) 14%, transparent); }
 #chain .spot td { text-align:center; color:var(--ink2); padding:4px; }
 .swatch { display:inline-block; width:14px; height:14px; border-radius:3px; background:color-mix(in srgb, var(--series) 14%, transparent); border:1px solid var(--border); vertical-align:-2px; margin-right:5px; }
+.pick { display:flex; align-items:center; gap:8px; margin:12px 0; }
+.pick select { min-width:0; max-width:100%; flex:0 1 460px; }
+#trade-chart { height:400px; margin:14px 0 8px; }
+button.small { min-height:32px; padding:0 10px; font-size:13px; }
 @media (max-width:900px) { .market { grid-template-columns:minmax(0,1fr); } .quote .live { margin-left:0; } #chart { height:360px; } }
 </style>
 </head>
@@ -118,10 +122,20 @@ select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); backgr
         <div class="bar-row"><h2>BTCUSD perpetual</h2><div class="range" id="tf" role="group" aria-label="Candle size"></div></div>
         <p class="sub" id="ohlc"></p>
         <div id="chart"></div>
-        <p class="sub"><span class="key"></span>20-candle average. On the 5m chart this is the line the bot uses to choose calls or puts. Arrows mark paper trades.</p>
+        <p class="sub"><span class="key"></span>20-candle average. On the 5m chart this is the line the bot uses to choose calls or puts. Blue up arrows are paper buys (C call, P put), grey down arrows are sells.</p>
       </section>
       <section class="card"><h2>Order book</h2><p class="sub">BTCUSD, size in contracts of 0.001 BTC</p><div class="book" id="book"></div></section>
     </div>
+    <section class="card botdata" id="trade-card">
+      <div class="bar-row"><h2>Option trade chart</h2><div class="range" id="trade-tf" role="group" aria-label="Candle size"></div></div>
+      <label class="pick sub" hidden>Trade <select id="trade-pick"></select></label>
+      <p class="empty" id="trade-empty">No trades yet. When the bot buys an option, its chart shows here with target and stop loss.</p>
+      <div id="trade-body" hidden>
+        <div class="gates" id="trade-stats"></div>
+        <div id="trade-chart"></div>
+        <p class="sub">Mark price of the option. The bot checks target and stop only when a 5-minute candle closes, so a quick touch in between does not close the trade, and the final PnL can be past the line.</p>
+      </div>
+    </section>
     <section class="card latest botdata" id="latest" hidden></section>
     <section class="card botdata"><h2>Open positions</h2><div id="open"></div></section>
   </div>
@@ -192,7 +206,7 @@ async function load() {
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
     $("error").hidden = true; $("app").classList.remove("nodata");
-    render();
+    render(); loadHeld();
   } catch (e) {
     $("error").textContent = "Could not load data from GitHub (" + e.message + "). Check your internet connection, then press Refresh.";
     $("error").hidden = false;
@@ -287,9 +301,10 @@ function reasonChart(rows) {
 }
 
 function renderOpen() {
-  const now = p => live.held[p.symbol] ?? p.last_mark, gain = p => live.held[p.symbol] != null ? (now(p) - p.entry_price) / p.entry_price * 100 : p.last_pnl_pct;
+  // Same rule as the bot: sell at mark price minus half the spread
+  const now = p => { const m = live.held[p.symbol] ?? p.last_mark; return isNum(m) ? m * (1 - (p.spread_pct || 0) / 200) : null; }, gain = p => isNum(now(p)) ? (now(p) / p.entry_price - 1) * 100 : p.last_pnl_pct;
   $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Option", p => p.symbol || "–"], ["Type", p => optType(p.symbol)], ["Entry price", p => num(p.entry_price), 1],
-    ["Sell price now", p => num(now(p)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => signed(p.tp_pct) + " / " + signed(p.sl_pct), 1], ["Candles held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1]],
+    ["Sell price now", p => num(now(p)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => signed(p.tp_pct) + " / " + signed(p.sl_pct), 1], ["Candles held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1], ["", chartButton]],
     state.positions, "No open positions. When the bot buys an option, its live PnL shows here."));
 }
 
@@ -320,9 +335,9 @@ function render() {
     lineChart("Volatility change (ATR ratio)", "Above 1 means volatility is rising", pts("atr_ratio"), v => num(v), { v: f.atr_ratio_min, l: "Limit" }),
     reasonChart(bars));
   $("charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw());
-  renderOpen(); drawMarkers();
+  renderOpen(); drawMarkers(); syncTrades();
   $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Option", r => r.symbol || "–"], ["Type", r => optType(r.symbol)], ["Entry price", r => num(r.entry_price), 1],
-    ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"]], closed.slice().reverse(), "No closed trades in this range. They appear here once a paper trade finishes."));
+    ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"], ["", chartButton]], closed.slice().reverse(), "No closed trades in this range. They appear here once a paper trade finishes."));
   $("checks").replaceChildren(table([["Checked", r => time(r.t)], ["Result", r => r.status === "OPEN" ? "Trade opened" : reasons(r).map(label).join(", ") || "No trade"], ["Trend", r => r.trend || "–"],
     ["Bitcoin close", r => num(r.close_15m ?? r.spot, 0), 1], ["ATR", r => pct(r.atr_pct), 1], ["ATR ratio", r => num(r.atr_ratio), 1], ["Spread", r => pct(r.best_option?.spread_pct), 1], ["Option", r => r.best_option?.symbol || "–"]], checks.slice().reverse(), "No checks in this range"));
 }
@@ -331,6 +346,7 @@ let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
 <script src="market.js"></script>
-<script>load();</script>
+<script src="trade-chart.js"></script>
+<script>pollMarket(); load();</script>
 </body>
 </html>

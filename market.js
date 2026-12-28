@@ -2,7 +2,7 @@
 // Live market view. Uses only Delta Exchange India's public, read-only endpoints; no API key.
 const API = "https://api.india.delta.exchange/v2/";
 const POLL_MS = 5000, CHAIN_MS = 10000, SMA = 20, PAGE = 500, STRIKES = 10;
-const FRAMES = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
+const FRAMES = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
 const live = { tf: "5m", bars: [], spot: null, held: {}, options: [], expiry: null, view: "market", token: 0, more: true, loadingOld: false };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const big = v => { v = Number(v); return !isFinite(v) ? "–" : v >= 1e6 ? num(v / 1e6, 1) + "M" : v >= 1e4 ? num(v / 1e3, 1) + "K" : num(v, 0); };
@@ -18,11 +18,13 @@ async function delta(path) {
 }
 
 /* ---- Chart ---- */
+const CHART_TIME = t => clock(t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const CHART_TICK = (t, k) => k < 3 ? clock(t, k === 0 ? { year: "numeric" } : k === 1 ? { month: "short" } : { day: "numeric", month: "short" }) : clock(t, { hour: "2-digit", minute: "2-digit" });
 const LC = LightweightCharts;
 const chart = LC.createChart($("chart"), {
   autoSize: true,
-  localization: { locale: "en-IN", timeFormatter: t => clock(t, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) },
-  timeScale: { timeVisible: true, rightOffset: 4, tickMarkFormatter: (t, k) => k < 3 ? clock(t, k === 0 ? { year: "numeric" } : k === 1 ? { month: "short" } : { day: "numeric", month: "short" }) : clock(t, { hour: "2-digit", minute: "2-digit" }) },
+  localization: { locale: "en-IN", timeFormatter: CHART_TIME },
+  timeScale: { timeVisible: true, rightOffset: 4, tickMarkFormatter: CHART_TICK },
   crosshair: { mode: LC.CrosshairMode.Normal },
 });
 const candles = chart.addSeries(LC.CandlestickSeries, { priceFormat: { type: "price", precision: 1, minMove: 0.5 } });
@@ -34,11 +36,14 @@ const markers = LC.createSeriesMarkers(candles, []);
 
 const volBar = b => ({ time: b.time, value: b.volume, color: css(b.close >= b.open ? "--good" : "--bad") + "55" });
 const smaAt = i => { let t = 0; for (let k = i - SMA + 1; k <= i; k++) t += live.bars[k].close; return { time: live.bars[i].time, value: t / SMA }; };
-function theme() {
+function applyChartTheme(target, series) {
   const up = css("--good"), down = css("--bad");
-  chart.applyOptions({ layout: { background: { color: css("--surface") }, textColor: css("--ink2"), fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif' },
+  target.applyOptions({ layout: { background: { color: css("--surface") }, textColor: css("--ink2"), fontFamily: 'system-ui,-apple-system,"Segoe UI",sans-serif' },
     grid: { vertLines: { color: css("--grid") }, horzLines: { color: css("--grid") } }, timeScale: { borderColor: css("--axis") }, rightPriceScale: { borderColor: css("--axis") } });
-  candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false });
+  series.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false });
+}
+function theme() {
+  applyChartTheme(chart, candles);
   average.applyOptions({ color: css("--series") });
   setBars(); drawMarkers();
 }
@@ -94,8 +99,8 @@ function drawMarkers() {
   const step = FRAMES[live.tf], first = live.bars[0].time, out = [];
   const add = (t, m) => { const at = Math.floor(t / 1000 / step) * step; if (at >= first) out.push({ time: at, ...m }); };
   for (const r of state.rows) {
-    if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: "Buy " + optType(r.best_option?.symbol).toLowerCase() });
-    if (r.status === "CLOSED") add(r.t, { position: "aboveBar", shape: "arrowDown", color: css("--ink2"), text: "Exit " + signed(r.pnl_pct) });
+    if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: optType(r.best_option?.symbol)[0] });
+    if (r.status === "CLOSED") add(r.t, { position: "aboveBar", shape: "arrowDown", color: css("--ink2") });
   }
   markers.setMarkers(out.sort((a, b) => a.time - b.time));
 }
@@ -159,7 +164,7 @@ function renderChain() {
 /* ---- Polling ---- */
 async function loadHeld() {
   const names = [...new Set(state.positions.map(p => p.symbol).filter(Boolean))];
-  const got = await Promise.all(names.map(n => delta("tickers/" + encodeURIComponent(n)).then(t => [n, val(t.quotes?.best_bid)]).catch(() => [n, NaN])));
+  const got = await Promise.all(names.map(n => delta("tickers/" + encodeURIComponent(n)).then(t => [n, val(t.mark_price)]).catch(() => [n, NaN])));
   live.held = Object.fromEntries(got.filter(g => g[1] > 0));
   if (names.length) renderOpen();
 }
@@ -167,7 +172,7 @@ let busy = false, lastGood = null, lastChain = 0;
 async function pollMarket(force) {
   if (busy) return; busy = true;
   const jobs = [delta("tickers/BTCUSD").then(renderQuote)];
-  if (live.view === "market") jobs.push(tickChart(), delta("l2orderbook/BTCUSD?depth=10").then(renderBook), loadHeld());
+  if (live.view === "market") jobs.push(tickChart(), delta("l2orderbook/BTCUSD?depth=10").then(renderBook), loadHeld(), loadTrade());
   if (live.view === "options" && (force === true || Date.now() - lastChain >= CHAIN_MS)) jobs.push(loadChain().then(() => { lastChain = Date.now(); }));
   const bad = (await Promise.allSettled(jobs)).find(r => r.status === "rejected");
   if (!bad) lastGood = Date.now(); else console.warn(bad.reason);
@@ -177,7 +182,7 @@ async function pollMarket(force) {
   $("live").classList.toggle("no", !!bad);
   busy = false;
 }
-$("tf").replaceChildren(...Object.keys(FRAMES).map(k => {
+$("tf").replaceChildren(...Object.keys(FRAMES).filter(k => k !== "1m").map(k => {
   const b = el("button", { type: "button", "aria-pressed": String(k === live.tf) }, k);
   b.onclick = () => { live.tf = k; for (const x of $("tf").children) x.setAttribute("aria-pressed", String(x === b)); live.bars = []; live.token++; loadChart().catch(() => {}); };
   return b;
@@ -189,7 +194,7 @@ for (const b of $("tabs").children) b.onclick = () => {
   if (live.view === "bot") document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw());
   else pollMarket(true);
 };
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { theme(); themeTrade(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMarket(true); });
 setInterval(() => { if (!document.hidden) pollMarket(); }, POLL_MS);
-theme(); pollMarket();
+theme();

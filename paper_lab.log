@@ -89,3 +89,6 @@
 2026-12-28T06:54:58.884716+00:00 | DUPLICATE_SKIP | bar_key=15m:2026-12-28 06:30:00+00:00 | sig=NO_SIGNAL | reject=DUPLICATE_BAR | trend=DOWN | atr_ratio=1.059 | atr_pct=0.2912 | spread=0.5258 | closed=0 | open=0
 2026-12-28T07:05:44.927932+00:00 | IDLE | bar_key=15m:2026-12-28 06:45:00+00:00 | sig=NO_SIGNAL | reject=ATR_RATIO_LOW | trend=DOWN | atr_ratio=1.0374 | atr_pct=0.3012 | spread=0.4789 | closed=0 | open=0
 2026-12-28T07:31:48.447176+00:00 | RUN | 5m candles=1 | opened=0 | closed=0 | open=0
+2026-12-28T07:40:33.090369+00:00 | ENTRY | trade_id=LAB-E53FDC35E7 | P-BTC-48500-010127 | at=2026-12-28T07:35:00+00:00
+2026-12-28T07:40:33.090403+00:00 | ENTRY | trade_id=LAB-BCB3A46B63 | P-BTC-48500-010127 | at=2026-12-28T07:40:00+00:00
+2026-12-28T07:40:33.090599+00:00 | RUN | 5m candles=2 | opened=2 | closed=0 | open=2

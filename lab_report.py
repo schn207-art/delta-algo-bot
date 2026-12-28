@@ -62,7 +62,11 @@ def main() -> None:
     statuses = Counter(str(r.get("status") or "UNKNOWN") for r in rows)
 
     rejects = Counter(
-        reason for r in rows for reason in str(r.get("reject_reason") or "").split("|") if reason
+        reason
+        for r in rows
+        for text in [r.get("reject_reason") or "", *(r.get("decisions") or {}).values()]
+        for reason in str(text).split("|")
+        if reason and not reason.startswith("BUY_")
     )
 
     total_closed = len(closed_trades)
@@ -81,6 +85,14 @@ def main() -> None:
     print(f"Win rate       : {f'{win_rate:.2f}%' if win_rate is not None else 'N/A (0 closed trades)'}")
     print(f"Avg PnL        : {f'{avg_pnl:+.2f}%' if avg_pnl is not None else 'N/A'}")
     print(f"Avg Win / Loss : {f'{avg_win:+.2f}%' if avg_win is not None else 'N/A'} / {f'{avg_loss:+.2f}%' if avg_loss is not None else 'N/A'}")
+
+    names = sorted({str(r.get("strategy") or "trend_vol") for r in closed_trades})
+    if names:
+        print("--- By strategy ---")
+    for name in names:
+        mine = [float(r["pnl_pct"]) for r in closed_trades if (r.get("strategy") or "trend_vol") == name and r.get("pnl_pct") is not None]
+        if mine:
+            print(f"{name:<14} : trades={len(mine)} win={sum(p > 0 for p in mine) / len(mine) * 100:.0f}% avg={sum(mine) / len(mine):+.2f}%")
 
 
 if __name__ == "__main__":

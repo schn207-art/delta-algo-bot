@@ -8,6 +8,13 @@
     "atr_pct_min": 0.20,
     "spread_pct_max": 1.50
   },
+  "strategies": {
+    "trend_vol": "Trend + volatility",
+    "ema_cross": "EMA cross",
+    "breakout": "Breakout",
+    "rsi_reversal": "RSI reversal",
+    "random": "Random (baseline)"
+  },
   "trend": {
     "sma_period": 20
   },
@@ -20,6 +27,7 @@
     "tp_pct": 35.0,
     "sl_pct": -25.0,
     "max_hold_bars": 12,
+    "max_open_per_strategy": 1,
     "risk_per_trade_pct": 1.0
   },
   "storage": {

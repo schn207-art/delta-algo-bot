@@ -99,7 +99,7 @@ function drawMarkers() {
   const step = FRAMES[live.tf], first = live.bars[0].time, out = [];
   const add = (t, m) => { const at = Math.floor(t / 1000 / step) * step; if (at >= first) out.push({ time: at, ...m }); };
   for (const r of state.rows) {
-    if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: optType(r.best_option?.symbol)[0] });
+    if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: optType(r.symbol || r.best_option?.symbol)[0] });
     if (r.status === "CLOSED") add(r.t, { position: "aboveBar", shape: "arrowDown", color: css("--ink2") });
   }
   markers.setMarkers(out.sort((a, b) => a.time - b.time));

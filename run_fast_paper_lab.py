@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from strategies import DEFAULT_STRATEGY, STRATEGIES
+
 API = "https://api.india.delta.exchange/v2"
 FRAME_SECONDS = {"5m": 300, "15m": 900}
 MAX_CATCH_UP_SECONDS = 24 * 3600
@@ -186,31 +188,6 @@ def make_price_lookup(now: float) -> Callable[[str, float], Optional[float]]:
     return price_at
 
 
-def compute_reject_reason(
-    atr_ratio: Optional[float],
-    atr_pct: Optional[float],
-    spread_pct: Optional[float],
-    filters: Dict[str, Any],
-    trend: Optional[str],
-) -> Optional[str]:
-    """Return every failed entry gate joined by '|', or None if all gates pass."""
-    reasons: List[str] = []
-    if atr_ratio is None or atr_pct is None:
-        reasons.append("NO_ATR_DATA")
-    else:
-        if atr_ratio < float(filters["atr_ratio_min"]):
-            reasons.append("ATR_RATIO_LOW")
-        if atr_pct < float(filters["atr_pct_min"]):
-            reasons.append("ATR_PCT_LOW")
-    if trend is None:
-        reasons.append("NO_TREND")
-    elif spread_pct is None:
-        reasons.append("NO_OPTION_QUOTE")
-    if spread_pct is not None and spread_pct > float(filters["spread_pct_max"]):
-        reasons.append("SPREAD_WIDE")
-    return "|".join(reasons) or None
-
-
 def evaluate_exits(
     positions: List[Dict[str, Any]],
     at: float,
@@ -251,6 +228,7 @@ def evaluate_exits(
             "timeframe": cfg["timeframe"],
             "bar_key": pos["bar_key"],
             "trade_id": pos["trade_id"],
+            "strategy": pos.get("strategy", DEFAULT_STRATEGY),
             "symbol": pos["symbol"],
             "entry_ts_utc": pos["entry_ts_utc"],
             "entry_price": entry_price,
@@ -267,9 +245,8 @@ def evaluate_exits(
     return still_open, closed
 
 
-def make_trade_id(bar_key: str, symbol: Optional[str]) -> str:
-    raw = f"{bar_key}:{symbol or 'OPT'}".encode("utf-8")
-    return "LAB-" + hashlib.sha1(raw).hexdigest()[:10].upper()
+def make_trade_id(strategy: str, bar_key: str, symbol: str) -> str:
+    return "LAB-" + hashlib.sha1(f"{strategy}:{bar_key}:{symbol}".encode("utf-8")).hexdigest()[:10].upper()
 
 
 def last_processed_bar(signals_path: Path, timeframe: str) -> Optional[float]:
@@ -293,13 +270,19 @@ def process_bars(
     candles: List[Dict[str, Any]],
     todo: List[int],
     positions: List[Dict[str, Any]],
-    tickers: List[Dict[str, Any]],
+    pick: Callable[[str, float, float], Dict[str, Any]],
     price_at: Callable[[str, float], Optional[float]],
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Replay the candles at indexes `todo`, oldest first. Returns (positions, new_rows)."""
-    tf, filters, risk = cfg["timeframe"], cfg["filters"], cfg["risk"]
+    """Replay the candles at indexes `todo`, oldest first. Returns (positions, new_rows).
+
+    `pick(direction, spot, at)` returns the option to buy as {"symbol", "spread_pct"}.
+    Each candle adds one IDLE row holding every strategy's decision, plus one row per trade
+    opened or closed.
+    """
+    tf, risk = cfg["timeframe"], cfg["risk"]
     bar_seconds = FRAME_SECONDS[tf]
-    sma_period = int(cfg["trend"]["sma_period"])
+    max_open = int(risk["max_open_per_strategy"])
+    spread_max = float(cfg["filters"]["spread_pct_max"])
     rows: List[Dict[str, Any]] = []
     for i in todo:
         history = candles[max(0, i - 100) : i + 1]
@@ -307,26 +290,42 @@ def process_bars(
         positions, closed = evaluate_exits(positions, at, bar_seconds, cfg, price_at)
         rows.extend(closed)
 
-        metrics = compute_atr_metrics(history, period=ATR_PERIOD)
-        trend, sma = compute_trend(history, sma_period)
+        info: Dict[str, Any] = compute_atr_metrics(history, period=ATR_PERIOD)
+        info["trend"], info["sma"] = compute_trend(history, int(cfg["trend"]["sma_period"]))
         spot = float(candles[i]["close"])
-        option = pick_option(tickers, trend, spot, cfg["option_selection"], at)
-        spread_pct = option["spread_pct"]
-        reject_reason = compute_reject_reason(metrics["atr_ratio"], metrics["atr_pct"], spread_pct, filters, trend)
-        mark = price_at(option["symbol"], at) if reject_reason is None else None
-        if reject_reason is None and mark is None:
-            reject_reason = "NO_OPTION_PRICE"
-
-        bar_utc = metrics["bar_utc"] or iso(candles[i]["time"])
-        bar_key = f"{tf}:{bar_utc}"
-        trade_id = None
-        if reject_reason is None and mark is not None:
-            trade_id = make_trade_id(bar_key, option["symbol"])
-            positions.append({
-                "trade_id": trade_id,
+        bar_utc = info["bar_utc"] or iso(candles[i]["time"])
+        common = {"ts_utc": iso(at), "track": cfg["track"], "timeframe": tf, "bar_utc": bar_utc, "bar_key": f"{tf}:{bar_utc}"}
+        options: Dict[str, Dict[str, Any]] = {}
+        decisions: Dict[str, str] = {}
+        opened: List[Dict[str, Any]] = []
+        for name in cfg["strategies"]:
+            direction, reason = STRATEGIES[name](history, info, cfg)
+            if direction is None:
+                decisions[name] = reason or "NO_SETUP"
+                continue
+            if sum(p.get("strategy", DEFAULT_STRATEGY) == name for p in positions) >= max_open:
+                decisions[name] = "POSITION_OPEN"
+                continue
+            if direction not in options:
+                options[direction] = pick(direction, spot, at)
+            symbol, spread_pct = options[direction]["symbol"], options[direction]["spread_pct"]
+            if symbol is None:
+                decisions[name] = "NO_OPTION_QUOTE"
+                continue
+            if spread_pct > spread_max:
+                decisions[name] = "SPREAD_WIDE"
+                continue
+            mark = price_at(symbol, at)
+            if mark is None:
+                decisions[name] = "NO_OPTION_PRICE"
+                continue
+            decisions[name] = "BUY_CALL" if direction == "UP" else "BUY_PUT"
+            pos = {
+                "trade_id": make_trade_id(name, common["bar_key"], symbol),
+                "strategy": name,
                 "bar_utc": bar_utc,
-                "bar_key": bar_key,
-                "symbol": option["symbol"],
+                "bar_key": common["bar_key"],
+                "symbol": symbol,
                 "entry_ts_utc": iso(at),
                 "entry_price": round(mark * (1 + spread_pct / 200.0), 4),
                 "spread_pct": spread_pct,
@@ -334,26 +333,33 @@ def process_bars(
                 "tp_pct": float(risk["tp_pct"]),
                 "sl_pct": float(risk["sl_pct"]),
                 "max_hold_bars": int(risk["max_hold_bars"]),
+            }
+            positions.append(pos)
+            opened.append({
+                **common,
+                "trade_id": pos["trade_id"],
+                "strategy": name,
+                "status": "OPEN",
+                "signal": "PAPER_LONG_ENTRY",
+                "symbol": symbol,
+                "entry_price": pos["entry_price"],
+                "spread_pct": spread_pct,
+                "spot": spot,
+                "live_orders_enabled": False,
             })
         rows.append({
-            "ts_utc": iso(at),
-            "track": cfg["track"],
-            "timeframe": tf,
-            "bar_utc": bar_utc,
-            "bar_key": bar_key,
-            "trade_id": trade_id,
-            "status": "OPEN" if trade_id else "IDLE",
-            "signal": "PAPER_LONG_ENTRY" if trade_id else "NO_SIGNAL",
-            "reject_reason": reject_reason,
+            **common,
+            "status": "IDLE",
             "spot": spot,
-            "atr_ratio": metrics["atr_ratio"],
-            "atr_pct": metrics["atr_pct"],
-            "trend": trend,
-            "sma": sma,
-            "best_option": option,
+            "atr_ratio": info["atr_ratio"],
+            "atr_pct": info["atr_pct"],
+            "trend": info["trend"],
+            "sma": info["sma"],
+            "decisions": decisions,
             "open_positions": len(positions),
             "live_orders_enabled": False,
         })
+        rows.extend(opened)
     return positions, rows
 
 
@@ -392,7 +398,12 @@ def main() -> None:
             print("No new closed candles.")
             return
         # Nothing is written until every price is in, so a failed run is simply retried next time
-        positions, rows = process_bars(cfg, closed_bars, todo, positions, fetch_option_tickers(), make_price_lookup(now))
+        tickers = fetch_option_tickers()
+
+        def pick(direction: str, spot: float, at: float) -> Dict[str, Any]:
+            return pick_option(tickers, direction, spot, cfg["option_selection"], at)
+
+        positions, rows = process_bars(cfg, closed_bars, todo, positions, pick, make_price_lookup(now))
     except (OSError, json.JSONDecodeError) as exc:
         append_log(log_path, f"FETCH_WARN: {exc}; these candles will be retried next run")
         return
@@ -400,9 +411,9 @@ def main() -> None:
     for row in rows:
         append_jsonl(signals_path, row)
         if row["status"] == "OPEN":
-            append_log(log_path, f"ENTRY | trade_id={row['trade_id']} | {row['best_option']['symbol']} | at={row['ts_utc']}")
+            append_log(log_path, f"ENTRY | trade_id={row['trade_id']} | {row['strategy']} | {row['symbol']} | at={row['ts_utc']}")
         elif row["status"] == "CLOSED":
-            append_log(log_path, f"EXIT | trade_id={row['trade_id']} | {row['exit_reason']} | pnl_pct={row['pnl_pct']:+.2f}% | at={row['ts_utc']}")
+            append_log(log_path, f"EXIT | trade_id={row['trade_id']} | {row['strategy']} | {row['exit_reason']} | pnl_pct={row['pnl_pct']:+.2f}% | at={row['ts_utc']}")
     save_json(positions_path, positions)
     opened = sum(r["status"] == "OPEN" for r in rows)
     closed = sum(r["status"] == "CLOSED" for r in rows)

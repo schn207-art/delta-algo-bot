@@ -33,7 +33,7 @@ function allTrades() {
     // The bot sells at mark price minus half the spread, so these are the mark prices that trigger an exit
     const level = p => entry * (1 + p / 100) / (1 - spread / 200);
     const tp = r.tp_pct ?? state.cfg.risk.tp_pct, sl = r.sl_pct ?? state.cfg.risk.sl_pct;
-    return { id: r.trade_id, symbol: r.symbol, entry, spread, tp, sl, target: level(tp), stop: level(sl), start: Date.parse(r.entry_ts_utc) / 1000,
+    return { id: r.trade_id, strategy: stratName(stratOf(r)), symbol: r.symbol, entry, spread, tp, sl, target: level(tp), stop: level(sl), start: Date.parse(r.entry_ts_utc) / 1000,
       held: r.bars_held ?? 0, max: r.max_hold_bars ?? state.cfg.risk.max_hold_bars, pnl: exit ? r.pnl_pct : r.last_pnl_pct, exit };
   };
   const good = t => t.symbol && isNum(t.entry) && isNum(t.start);
@@ -48,7 +48,7 @@ function syncTrades() {
   const now = list.find(t => t.id === tc.picked) || list[0] || null;
   $("trade-body").hidden = !now; $("trade-empty").hidden = !!now; box.parentElement.hidden = !now;
   box.replaceChildren(...[["Open", list.filter(t => !t.exit)], ["Closed", list.filter(t => t.exit)]].filter(g => g[1].length).map(([name, ts]) =>
-    el("optgroup", { label: name }, ...ts.map(t => el("option", { value: t.id }, `${optionName(t.symbol)}, bought ${clock(t.start, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${t.exit && isNum(t.pnl) ? " (" + signed(t.pnl) + ")" : ""}`)))));
+    el("optgroup", { label: name }, ...ts.map(t => el("option", { value: t.id }, `${t.strategy}: ${optionName(t.symbol)}, bought ${clock(t.start, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${t.exit && isNum(t.pnl) ? " (" + signed(t.pnl) + ")" : ""}`)))));
   if (!now) { tc.trade = null; return; }
   box.value = now.id;
   const changed = tc.trade?.id !== now.id, closedNow = !changed && !tc.trade.exit && now.exit;

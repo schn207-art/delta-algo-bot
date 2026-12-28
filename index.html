@@ -12,13 +12,13 @@
 :root {
   color-scheme: light;
   --page:#f9f9f9; --surface:#fff; --ink:#191919; --ink2:#666; --grid:#e7e7e7; --axis:#c2c2c2;
-  --series:#257de0; --good:#0aac23; --bad:#dc3c3d; --good-text:#006c10; --bad-text:#b3261e; --border:rgba(11,11,11,.1);
+  --series:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --good:#0aac23; --bad:#dc3c3d; --good-text:#006c10; --bad-text:#b3261e; --border:rgba(11,11,11,.1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
     --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
-    --series:#338ced; --good-text:#53c556; --bad-text:#f08a8a; --border:rgba(255,255,255,.1);
+    --series:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --good-text:#53c556; --bad-text:#f08a8a; --border:rgba(255,255,255,.1);
   }
 }
 * { box-sizing:border-box; }
@@ -58,6 +58,9 @@ button[aria-pressed=true] { background:var(--ink); color:var(--surface); }
 .tip { position:absolute; top:4px; pointer-events:none; background:var(--surface); border:1px solid var(--axis); border-radius:6px; padding:5px 9px; font-size:12px; white-space:nowrap; }
 .tip b { display:block; font-size:14px; }
 .empty { color:var(--ink2); padding:28px 0; text-align:center; }
+.legend { display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:8px; font-size:13px; color:var(--ink2); }
+.legend i, .tip i { display:inline-block; width:14px; height:0; border-top:3px solid; vertical-align:middle; margin-right:6px; }
+.filters { display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; }
 .bars { display:grid; gap:12px; margin-top:14px; }
 .barrow { display:grid; grid-template-columns:minmax(110px,40%) 1fr; align-items:center; gap:10px; font-size:14px; }
 .bartrack { display:flex; align-items:center; gap:8px; }
@@ -122,7 +125,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
         <div class="bar-row"><h2>BTCUSD perpetual</h2><div class="range" id="tf" role="group" aria-label="Candle size"></div></div>
         <p class="sub" id="ohlc"></p>
         <div id="chart"></div>
-        <p class="sub"><span class="key"></span>20-candle average. On the 5m chart this is the line the bot uses to choose calls or puts. Blue up arrows are paper buys (C call, P put), grey down arrows are sells.</p>
+        <p class="sub"><span class="key"></span>20-candle average. On the 5m chart this is the line the "Trend + volatility" strategy follows. Blue up arrows are paper buys (C call, P put), grey down arrows are sells.</p>
       </section>
       <section class="card"><h2>Order book</h2><p class="sub">BTCUSD, size in contracts of 0.001 BTC</p><div class="book" id="book"></div></section>
     </div>
@@ -147,28 +150,35 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     </section>
   </div>
   <div class="view" id="view-bot" hidden>
-    <div class="range botdata" id="range" role="group" aria-label="Time range"></div>
+    <section class="card botdata"><h2>Strategy comparison</h2><p class="sub" id="compare-note"></p><div id="compare"></div></section>
+    <div class="filters botdata"><div class="range" id="range" role="group" aria-label="Time range"></div><label class="sub">Strategy <select id="strategy"></select></label></div>
     <section class="card tiles botdata" id="tiles" aria-label="Results"></section>
     <section class="charts botdata" id="charts"></section>
-    <section class="card botdata"><h2>Closed trades</h2><div id="closed"></div></section>
-    <details class="card botdata"><summary>All checks in this range</summary><div id="checks"></div></details>
+    <section class="card botdata"><h2>Closed trades (latest 100)</h2><div id="closed"></div></section>
+    <details class="card botdata"><summary>Candles checked in this range (latest 300)</summary><div id="checks"></div></details>
   </div>
-  <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Bot results cover the current 5-minute strategy only. PnL is a percentage of the option price and leaves out exchange fees.</p>
+  <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Bot results cover the current 5-minute strategies only. PnL is a percentage of the option price and leaves out exchange fees.</p>
 </main>
 <script src="vendor/lightweight-charts.js"></script>
 <script>
 "use strict";
 const BASE = "https://raw.githubusercontent.com/schn207-art/delta-algo-bot/main/";
-const TARGET_TRADES = 30, STALE_MIN = 120;
+const TARGET_TRADES = 100, STALE_MIN = 120;
 const RANGES = [["24 hours", 1], ["3 days", 3], ["7 days", 7], ["All", Infinity]];
 const REASONS = {
   ATR_RATIO_LOW: "Volatility not rising", ATR_RATIO_HIGH: "Volatility rising (old rule)",
   ATR_PCT_LOW: "Volatility too low", SPREAD_WIDE: "Spread too wide", NO_TREND: "No clear trend",
-  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", NO_OPTION_PRICE: "Option price missing", DUPLICATE_BAR: "Candle already checked",
+  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", NO_OPTION_PRICE: "Option price missing", DUPLICATE_BAR: "Candle already checked", NO_SETUP: "No signal", POSITION_OPEN: "Already in a trade", BUY_CALL: "Bought a call", BUY_PUT: "Bought a put",
 };
 const EXITS = { TP: "Target hit", SL: "Stop loss", TIME_STOP: "Time limit" };
 const $ = id => document.getElementById(id);
-const state = { days: Infinity, rows: [], positions: [], cfg: null };
+const state = { days: Infinity, strategy: "all", rows: [], positions: [], cfg: null, backtest: null };
+const stratOf = r => r.strategy || "trend_vol";
+const stratName = k => state.cfg?.strategies?.[k] || k;
+const stratKeys = () => Object.keys(state.cfg.strategies || { trend_vol: 1 });
+// Colour belongs to the strategy, whatever is filtered; the random baseline stays grey
+const stratColor = k => k === "random" ? "--ink2" : ["--series", "--s2", "--s3", "--s4"][stratKeys().filter(x => x !== "random").indexOf(k)] || "--ink2";
+const isCandle = r => r.status !== "CLOSED" && "trend" in r;
 
 // Every value is inserted as text, never as HTML.
 function el(tag, attrs = {}, ...kids) {
@@ -205,6 +215,7 @@ async function load() {
     state.rows = sig.split("\n").flatMap(l => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } })
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
+    state.backtest = await get("backtest_results.json").then(JSON.parse).catch(() => state.backtest);
     $("error").hidden = true; $("app").classList.remove("nodata");
     render(); loadHeld();
   } catch (e) {
@@ -231,21 +242,61 @@ function renderFresh() {
 }
 
 function renderLatest() {
-  const r = state.rows.filter(x => x.status !== "CLOSED").at(-1), box = $("latest");
+  const r = state.rows.filter(isCandle).at(-1), box = $("latest");
   box.hidden = !r; if (!r) return;
-  const f = state.cfg.filters, o = r.best_option || {}, why = reasons(r);
-  const gate = (name, value, limit, ok) => el("div", { class: "gate" }, el("span", { class: "sub" }, name), el("b", {}, value),
-    el("span", { class: "sub" }, ok == null ? null : el("span", { class: ok ? "ok" : "no" }, ok ? "✓ Pass " : "✕ Fail "), limit));
-  const g = (v, lim, up) => isNum(v) ? (up ? v >= lim : v <= lim) : false;
+  const all = Object.entries(r.decisions || { [stratOf(r)]: r.reject_reason || "NO_SETUP" }), bought = all.filter(([, d]) => d.startsWith("BUY_"));
   box.replaceChildren(
-    el("div", {}, el("p", { class: "sub" }, "Latest check, " + time(r.t)),
-      el("p", { class: "verdict" }, r.status === "OPEN" ? "Paper trade opened: " + (o.symbol || "") : "No trade: " + (why.map(label).join(", ").toLowerCase() || "filters not met"))),
-    el("div", { class: "gates" },
-      gate("Volatility change (ATR ratio)", num(r.atr_ratio), "needs " + num(f.atr_ratio_min) + " or more", g(r.atr_ratio, f.atr_ratio_min, true)),
-      gate("Volatility (ATR)", pct(r.atr_pct), "needs " + pct(f.atr_pct_min) + " or more", g(r.atr_pct, f.atr_pct_min, true)),
-      gate("Spread", pct(o.spread_pct), "needs " + pct(f.spread_pct_max) + " or less", g(o.spread_pct, f.spread_pct_max, false)),
-      gate("Trend", r.trend === "UP" ? "↑ Up" : r.trend === "DOWN" ? "↓ Down" : "–", r.trend === "UP" ? "looks for calls" : r.trend === "DOWN" ? "looks for puts" : "not recorded"),
-      gate("Bitcoin", num(r.spot, 0), "option checked: " + (o.symbol || "none"))));
+    el("div", {}, el("p", { class: "sub" }, "Latest candle checked, " + time(r.t)),
+      el("p", { class: "verdict" }, bought.length ? `${bought.length} paper ${bought.length === 1 ? "trade" : "trades"} opened` : "No new trade"),
+      el("p", { class: "sub" }, `Bitcoin ${num(r.spot, 0)}, volatility (ATR) ${pct(r.atr_pct)}, ATR ratio ${num(r.atr_ratio)}, trend ${r.trend === "UP" ? "up" : r.trend === "DOWN" ? "down" : "flat"}`)),
+    el("div", { class: "gates" }, ...all.map(([k, d]) => el("div", { class: "gate" }, el("span", { class: "sub" }, stratName(k)),
+      el("b", { class: d.startsWith("BUY_") ? "ok" : "" }, d.startsWith("BUY_") ? label(d) : d === "POSITION_OPEN" ? "In a trade" : "Waiting"),
+      el("span", { class: "sub" }, d.startsWith("BUY_") ? "this candle" : d.split("|").map(label).join(", "))))));
+}
+
+const pnlStats = rows => {
+  const p = rows.map(r => r.pnl_pct).filter(isNum);
+  return { n: p.length, win: p.length ? p.filter(x => x > 0).length / p.length * 100 : null, avg: mean(p), sum: p.reduce((a, b) => a + b, 0) };
+};
+
+function renderCompare(closed) {
+  const b = state.backtest, rows = stratKeys().map(k => ({ k, live: pnlStats(closed.filter(r => stratOf(r) === k)), bt: b?.strategies?.[k] || {} }));
+  const verdict = t => !isNum(t.low) ? "–" : t.low > 0 ? "Profitable in test" : t.high < 0 ? "Losing" : "Not proven";
+  $("compare-note").textContent = "All strategies use the same options, target, stop and time limit, so only the entry rule differs. A strategy worth keeping must beat Random."
+    + (b ? ` Backtest: ${b.days} days to ${time(b.to_utc)}, real option prices, ${num(b.spread_pct, 1)}% spread, no exchange fees.` : "");
+  const swatch = k => { const i = el("i"); i.style.borderColor = `var(${stratColor(k)})`; return el("span", { class: "legend", style: "margin:0;color:inherit" }, el("span", {}, i, stratName(k))); };
+  $("compare").replaceChildren(table([["Strategy", r => swatch(r.k)], ["Paper trades", r => String(r.live.n), 1], ["Paper win rate", r => pct(r.live.win, 0), 1], ["Paper average PnL", r => signed(r.live.avg), 1],
+    ["Backtest trades", r => String(r.bt.trades ?? "–"), 1], ["Backtest win rate", r => pct(r.bt.win_rate, 0), 1], ["Backtest average PnL", r => signed(r.bt.avg_pnl), 1],
+    ["Likely range", r => isNum(r.bt.low) ? signed(r.bt.low) + " to " + signed(r.bt.high) : "–", 1], ["Backtest verdict", r => verdict(r.bt)]], rows, "No strategies configured"));
+}
+
+// Total PnL over time, one line per strategy
+function equityChart(closed) {
+  const series = stratKeys().map(k => { let y = 0; return { k, pts: closed.filter(r => stratOf(r) === k && isNum(r.pnl_pct)).map(r => ({ x: r.t, y: y += r.pnl_pct })) }; }).filter(s => s.pts.length);
+  const plot = el("div", { class: "plot" }), card = el("div", { class: "card" }, el("h2", {}, "Total PnL by strategy"), el("p", { class: "sub" }, "Sum of each paper trade's PnL, percentage points"), plot);
+  const xs = [...new Set(series.flatMap(s => s.pts.map(p => p.x)))].sort((a, b) => a - b);
+  if (xs.length < 2) { plot.replaceWith(el("p", { class: "empty" }, "Shows once a few trades have closed in this range")); return card; }
+  const key = s => { const i = el("i"); i.style.borderColor = `var(${stratColor(s.k)})`; return i; }, at = (s, x) => s.pts.filter(p => p.x <= x).at(-1)?.y ?? 0;
+  card.append(el("div", { class: "legend" }, ...series.map(s => el("span", {}, key(s), stratName(s.k)))));
+  card.draw = () => {
+    const W = plot.clientWidth, H = plot.clientHeight, L = 50, R = 12, T = 12, B = 24; if (!W) return;
+    const ys = series.flatMap(s => s.pts.map(p => p.y)).concat(0), raw = ((Math.max(...ys) - Math.min(...ys)) || 1) / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(k => k * mag).find(s => s >= raw);
+    const lo = Math.floor(Math.min(...ys) / step) * step, hi = Math.ceil(Math.max(...ys) / step) * step, x0 = xs[0], x1 = xs.at(-1), X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0", "aria-label": "Total PnL by strategy. " + series.map(q => stratName(q.k) + " " + signed(q.pts.at(-1).y)).join(", ") + ". Use left and right arrow keys to read values." });
+    for (let i = 0; i <= Math.round((hi - lo) / step); i++) { const v = lo + i * step; s.append(svg("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: Math.abs(v) < 1e-9 ? "var(--axis)" : "var(--grid)" }), svg("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, num(v, step < 1 ? 1 : 0))); }
+    s.append(svg("text", { x: L, y: H - 5 }, time(x0)), svg("text", { x: W - R, y: H - 5, "text-anchor": "end" }, time(x1)));
+    for (const q of series) { let d = `M${X(x0)} ${Y(q.pts[0].x === x0 ? q.pts[0].y : 0)}`; for (const p of q.pts) d += `H${X(p.x).toFixed(1)}V${Y(p.y).toFixed(1)}`; s.append(svg("path", { d: d + `H${X(x1)}`, fill: "none", stroke: `var(${stratColor(q.k)})`, "stroke-width": 2, "stroke-linejoin": "round" })); }
+    const cross = svg("line", { y1: T, y2: H - B, stroke: "var(--ink2)", visibility: "hidden" }), tip = el("div", { class: "tip", hidden: "" }); s.append(cross); let cur = xs.length - 1;
+    const show = i => { cur = i; const x = X(xs[i]); cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.setAttribute("visibility", "visible");
+      tip.replaceChildren(el("div", { class: "sub" }, time(xs[i])), ...series.map(q => el("div", {}, key(q), el("strong", {}, signed(at(q, xs[i]))), " " + stratName(q.k)))); tip.hidden = false;
+      tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x > W / 2 ? x - tip.offsetWidth - 12 : x + 12)) + "px"; };
+    const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+    const move = e => { const mx = e.clientX - s.getBoundingClientRect().left; let b = 0; xs.forEach((x, i) => { if (Math.abs(X(x) - mx) < Math.abs(X(xs[b]) - mx)) b = i; }); show(b); };
+    s.addEventListener("pointermove", move); s.addEventListener("pointerdown", move); s.addEventListener("pointerleave", hide); s.addEventListener("blur", hide); s.addEventListener("focus", () => show(cur));
+    s.addEventListener("keydown", e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show(Math.max(0, Math.min(xs.length - 1, cur + d))); } });
+    plot.replaceChildren(s, tip);
+  };
+  return card;
 }
 
 function lineChart(title, sub, pts, fmt, ref) {
@@ -291,9 +342,10 @@ function lineChart(title, sub, pts, fmt, ref) {
 }
 
 function reasonChart(rows) {
-  const n = {}; rows.flatMap(reasons).filter(c => c !== "DUPLICATE_BAR").forEach(c => n[c] = (n[c] || 0) + 1);
+  const pickOf = r => Object.entries(r.decisions || { [stratOf(r)]: r.reject_reason || "" }).filter(([k]) => state.strategy === "all" || k === state.strategy).flatMap(([, d]) => d.split("|"));
+  const n = {}; rows.flatMap(pickOf).filter(c => c && !["DUPLICATE_BAR", "NO_SETUP", "BUY_CALL", "BUY_PUT"].includes(c)).forEach(c => n[c] = (n[c] || 0) + 1);
   const list = Object.entries(n).sort((a, b) => b[1] - a[1]), max = list.length ? list[0][1] : 1;
-  return el("div", { class: "card" }, el("h2", {}, "Why trades were skipped"), el("p", { class: "sub" }, "Number of checks; one check can fail for several reasons"),
+  return el("div", { class: "card" }, el("h2", {}, "Why trades were skipped"), el("p", { class: "sub" }, "Number of candles, leaving out candles with no signal; one candle can fail for several reasons"),
     list.length ? el("div", { class: "bars" }, ...list.map(([c, v]) => {
       const bar = el("div", { class: "bar" }); bar.style.width = v / max * 85 + "%";
       return el("div", { class: "barrow", title: label(c) + ": " + v }, el("span", {}, label(c)), el("div", { class: "bartrack" }, bar, el("span", {}, String(v))));
@@ -303,7 +355,7 @@ function reasonChart(rows) {
 function renderOpen() {
   // Same rule as the bot: sell at mark price minus half the spread
   const now = p => { const m = live.held[p.symbol] ?? p.last_mark; return isNum(m) ? m * (1 - (p.spread_pct || 0) / 200) : null; }, gain = p => isNum(now(p)) ? (now(p) / p.entry_price - 1) * 100 : p.last_pnl_pct;
-  $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Option", p => p.symbol || "–"], ["Type", p => optType(p.symbol)], ["Entry price", p => num(p.entry_price), 1],
+  $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Strategy", p => stratName(stratOf(p))], ["Option", p => p.symbol || "–"], ["Type", p => optType(p.symbol)], ["Entry price", p => num(p.entry_price), 1],
     ["Sell price now", p => num(now(p)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => signed(p.tp_pct) + " / " + signed(p.sl_pct), 1], ["Candles held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1], ["", chartButton]],
     state.positions, "No open positions. When the bot buys an option, its live PnL shows here."));
 }
@@ -311,36 +363,39 @@ function renderOpen() {
 function render() {
   const since = state.days === Infinity ? -Infinity : Date.now() - state.days * 864e5;
   const rows = state.rows.filter(r => r.t >= since && r.timeframe === state.cfg.timeframe);
-  const checks = rows.filter(r => r.status !== "CLOSED"), bars = checks.filter(r => r.status !== "DUPLICATE_SKIP");
+  const mine = r => state.strategy === "all" || stratOf(r) === state.strategy;
+  const checks = rows.filter(isCandle), bars = checks;
   const byId = new Map(); rows.filter(r => r.status === "CLOSED").forEach((r, i) => byId.set(r.trade_id || "row" + i, r));
-  const closed = [...byId.values()], pnl = closed.map(r => r.pnl_pct).filter(isNum), wins = pnl.filter(p => p > 0);
+  const everyClosed = state.rows.filter(r => r.status === "CLOSED" && r.timeframe === state.cfg.timeframe);
+  const closed = [...byId.values()].filter(mine), pnl = closed.map(r => r.pnl_pct).filter(isNum), wins = pnl.filter(p => p > 0);
   $("mode").textContent = state.cfg.live_orders_enabled ? "Warning: live orders setting is ON" : "Paper trading, live orders off";
-  renderFresh(); renderLatest();
+  renderFresh(); renderLatest(); renderCompare(everyClosed);
+  $("strategy").replaceChildren(el("option", { value: "all" }, "All strategies"), ...stratKeys().map(k => el("option", { value: k }, stratName(k)))); $("strategy").value = state.strategy;
   $("range").replaceChildren(...RANGES.map(([name, d]) => {
     const b = el("button", { type: "button", "aria-pressed": String(d === state.days) }, name);
     b.onclick = () => { state.days = d; render(); $("range").querySelector("[aria-pressed=true]").focus(); }; return b;
   }));
   const tile = (l, v, s) => el("div", {}, el("span", { class: "sub" }, l), el("b", {}, v), el("span", { class: "sub" }, s));
   $("tiles").replaceChildren(
-    tile("Closed trades", String(closed.length), closed.length < TARGET_TRADES ? "need at least " + TARGET_TRADES + " to judge" : "enough for a first look"),
+    tile("Closed trades", String(closed.length), closed.length < TARGET_TRADES ? "need about " + TARGET_TRADES + " per strategy" : "enough for a first look"),
     tile("Win rate", pnl.length ? pct(wins.length / pnl.length * 100, 0) : "–", pnl.length ? wins.length + " won, " + (pnl.length - wins.length) + " lost" : "no closed trades yet"),
     tile("Average PnL per trade", signed(mean(pnl)), pnl.length ? "win " + signed(mean(wins)) + ", loss " + signed(mean(pnl.filter(p => p <= 0))) : "no closed trades yet"),
-    tile("Open now", String(state.positions.length), bars.length + " five-minute candles checked"));
-  let sum = 0; const eq = closed.filter(r => isNum(r.pnl_pct)).map((r, i) => ({ x: i + 1, y: sum += r.pnl_pct, l: "Trade " + (i + 1) }));
+    tile("Open now", String(state.positions.filter(mine).length), bars.length + " five-minute candles checked"));
   const f = state.cfg.filters, pts = k => bars.filter(r => isNum(r[k])).map(r => ({ x: r.t, y: r[k] }));
   const cards = [];
-  if (closed.length) cards.push(lineChart("Total PnL", "Sum of each trade's PnL, percentage points", eq.length ? [{ x: 0, y: 0, l: "Start" }, ...eq] : [], signed));
   cards.push(
+    equityChart(closed),
     lineChart("Volatility (ATR)", "Percent of price; trades need it above the limit", pts("atr_pct"), v => pct(v), { v: f.atr_pct_min, l: "Limit" }),
     lineChart("Volatility change (ATR ratio)", "Above 1 means volatility is rising", pts("atr_ratio"), v => num(v), { v: f.atr_ratio_min, l: "Limit" }),
     reasonChart(bars));
   $("charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw());
   renderOpen(); drawMarkers(); syncTrades();
-  $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Option", r => r.symbol || "–"], ["Type", r => optType(r.symbol)], ["Entry price", r => num(r.entry_price), 1],
-    ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"], ["", chartButton]], closed.slice().reverse(), "No closed trades in this range. They appear here once a paper trade finishes."));
-  $("checks").replaceChildren(table([["Checked", r => time(r.t)], ["Result", r => r.status === "OPEN" ? "Trade opened" : reasons(r).map(label).join(", ") || "No trade"], ["Trend", r => r.trend || "–"],
-    ["Bitcoin close", r => num(r.close_15m ?? r.spot, 0), 1], ["ATR", r => pct(r.atr_pct), 1], ["ATR ratio", r => num(r.atr_ratio), 1], ["Spread", r => pct(r.best_option?.spread_pct), 1], ["Option", r => r.best_option?.symbol || "–"]], checks.slice().reverse(), "No checks in this range"));
+  $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Strategy", r => stratName(stratOf(r))], ["Option", r => r.symbol || "–"], ["Type", r => optType(r.symbol)], ["Entry price", r => num(r.entry_price), 1],
+    ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"], ["", chartButton]], closed.slice().reverse().slice(0, 100), "No closed trades in this range. They appear here once a paper trade finishes."));
+  const said = r => Object.entries(r.decisions || {}).filter(([k, d]) => (state.strategy === "all" || k === state.strategy) && d !== "NO_SETUP").map(([k, d]) => stratName(k) + ": " + d.split("|").map(label).join(", ").toLowerCase()).join("; ") || reasons(r).map(label).join(", ") || "No signal";
+  $("checks").replaceChildren(table([["Candle closed", r => time(r.t)], ["Bitcoin close", r => num(r.close_15m ?? r.spot, 0), 1], ["Trend", r => r.trend || "–"], ["ATR", r => pct(r.atr_pct), 1], ["ATR ratio", r => num(r.atr_ratio), 1], ["Decisions", said]], checks.slice().reverse().slice(0, 300), "No candles in this range"));
 }
+$("strategy").onchange = e => { state.strategy = e.target.value; render(); };
 $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);

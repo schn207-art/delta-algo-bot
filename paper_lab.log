@@ -144,3 +144,5 @@
 2026-12-28T21:19:07.955644+00:00 | EXIT | trade_id=LAB-BAEB427189 | ema_cross | TIME_STOP | pnl_pct=-0.21% | at=2026-12-28T20:55:00+00:00
 2026-12-28T21:19:07.955781+00:00 | EXIT | trade_id=LAB-8FCEC490E0 | breakout | TIME_STOP | pnl_pct=-4.13% | at=2026-12-28T21:05:00+00:00
 2026-12-28T21:19:07.956096+00:00 | RUN | 5m candles=9 | opened=0 | closed=2 | open=0
+2026-12-28T22:06:20.370933+00:00 | ENTRY | trade_id=LAB-BD4F736853 | random | C-BTC-48200-311226 | at=2026-12-28T21:35:00+00:00
+2026-12-28T22:06:20.371291+00:00 | RUN | 5m candles=10 | opened=1 | closed=0 | open=1

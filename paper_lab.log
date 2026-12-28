@@ -98,3 +98,4 @@
 2026-12-28T09:41:28.304981+00:00 | EXIT | trade_id=LAB-BCB3A46B63 | TIME_STOP | pnl_pct=-5.11% | at=2026-12-28T08:40:00+00:00
 2026-12-28T09:41:28.305041+00:00 | EXIT | trade_id=LAB-748D1D7546 | TIME_STOP | pnl_pct=-15.04% | at=2026-12-28T08:45:00+00:00
 2026-12-28T09:41:28.305528+00:00 | RUN | 5m candles=14 | opened=0 | closed=3 | open=0
+2026-12-28T10:33:51.782604+00:00 | RUN | 5m candles=10 | opened=0 | closed=0 | open=0

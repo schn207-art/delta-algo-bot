@@ -1,53 +1,5 @@
 [
   {
-    "trade_id": "LAB-5349A0DF81",
-    "strategy": "ema_cross",
-    "bar_utc": "2026-12-28 12:40:00+00:00",
-    "bar_key": "5m:2026-12-28 12:40:00+00:00",
-    "symbol": "C-BTC-48400-311226",
-    "entry_ts_utc": "2026-12-28T12:45:00+00:00",
-    "entry_price": 993.5848,
-    "spread_pct": 1.1823,
-    "bars_held": 10,
-    "tp_pct": 35.0,
-    "sl_pct": -25.0,
-    "max_hold_bars": 12,
-    "last_mark": 1161.00834109,
-    "last_pnl_pct": 16.1597
-  },
-  {
-    "trade_id": "LAB-FF2F07FAA6",
-    "strategy": "random",
-    "bar_utc": "2026-12-28 13:00:00+00:00",
-    "bar_key": "5m:2026-12-28 13:00:00+00:00",
-    "symbol": "P-BTC-49200-311226",
-    "entry_ts_utc": "2026-12-28T13:05:00+00:00",
-    "entry_price": 1504.0101,
-    "spread_pct": 1.1906,
-    "bars_held": 6,
-    "tp_pct": 35.0,
-    "sl_pct": -25.0,
-    "max_hold_bars": 12,
-    "last_mark": 1284.96067335,
-    "last_pnl_pct": -15.073
-  },
-  {
-    "trade_id": "LAB-9167BE0F82",
-    "strategy": "breakout",
-    "bar_utc": "2026-12-28 13:15:00+00:00",
-    "bar_key": "5m:2026-12-28 13:15:00+00:00",
-    "symbol": "C-BTC-48400-311226",
-    "entry_ts_utc": "2026-12-28T13:20:00+00:00",
-    "entry_price": 1019.3629,
-    "spread_pct": 1.1823,
-    "bars_held": 3,
-    "tp_pct": 35.0,
-    "sl_pct": -25.0,
-    "max_hold_bars": 12,
-    "last_mark": 1161.00834109,
-    "last_pnl_pct": 13.2222
-  },
-  {
     "trade_id": "LAB-15BFC8500C",
     "strategy": "trend_vol",
     "bar_utc": "2026-12-28 13:30:00+00:00",
@@ -56,9 +8,27 @@
     "entry_ts_utc": "2026-12-28T13:35:00+00:00",
     "entry_price": 1167.8716,
     "spread_pct": 1.1823,
-    "bars_held": 0,
+    "bars_held": 11,
     "tp_pct": 35.0,
     "sl_pct": -25.0,
-    "max_hold_bars": 12
+    "max_hold_bars": 12,
+    "last_mark": 1031.80520678,
+    "last_pnl_pct": -12.1731
+  },
+  {
+    "trade_id": "LAB-4847F7E20C",
+    "strategy": "rsi_reversal",
+    "bar_utc": "2026-12-28 13:45:00+00:00",
+    "bar_key": "5m:2026-12-28 13:45:00+00:00",
+    "symbol": "P-BTC-49200-311226",
+    "entry_ts_utc": "2026-12-28T13:50:00+00:00",
+    "entry_price": 1331.5863,
+    "spread_pct": 0.5266,
+    "bars_held": 8,
+    "tp_pct": 35.0,
+    "sl_pct": -25.0,
+    "max_hold_bars": 12,
+    "last_mark": 1426.57983897,
+    "last_pnl_pct": 6.8518
   }
 ]

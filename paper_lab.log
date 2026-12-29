@@ -297,3 +297,7 @@
 2026-12-29T11:03:23.244346+00:00 | SCOUTS | opened=72 | closed=0 | open=72
 2026-12-29T11:14:42.088287+00:00 | RUN | 5m candles=2 | opened=0 | closed=0 | open=22
 2026-12-29T11:14:42.088315+00:00 | SCOUTS | opened=84 | closed=3 | open=153
+2026-12-29T11:16:27.431212+00:00 | EXIT | trade_id=LAB-6449512A75 | ema_cross/long | TIME_STOP | pnl_pct=-36.48% | at=2026-12-29T11:15:00+00:00
+2026-12-29T11:16:27.431263+00:00 | EXIT | trade_id=LAB-E6823F1EFD | breakout/standard | TIME_STOP | pnl_pct=+29.94% | at=2026-12-29T11:15:00+00:00
+2026-12-29T11:16:27.432288+00:00 | RUN | 5m candles=1 | opened=0 | closed=2 | open=20
+2026-12-29T11:16:27.432312+00:00 | SCOUTS | opened=21 | closed=0 | open=174

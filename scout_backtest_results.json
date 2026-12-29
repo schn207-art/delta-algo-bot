@@ -1,0 +1,248 @@
+{
+  "days": 14,
+  "to_utc": "2026-12-29T11:00:00+00:00",
+  "trades_per_day": 7153,
+  "strategies": {
+    "breakout": {
+      "quick": {
+        "trades": 7472,
+        "win_rate": 38.8,
+        "avg_margin_pct": -8.03,
+        "liquidated": 5
+      },
+      "even": {
+        "trades": 6126,
+        "win_rate": 53.0,
+        "avg_margin_pct": -5.26,
+        "liquidated": 156
+      },
+      "wide": {
+        "trades": 4521,
+        "win_rate": 37.5,
+        "avg_margin_pct": -2.8,
+        "liquidated": 141
+      }
+    },
+    "breakout_fade": {
+      "quick": {
+        "trades": 7474,
+        "win_rate": 39.4,
+        "avg_margin_pct": -7.29,
+        "liquidated": 0
+      },
+      "even": {
+        "trades": 6096,
+        "win_rate": 44.7,
+        "avg_margin_pct": -12.57,
+        "liquidated": 150
+      },
+      "wide": {
+        "trades": 4530,
+        "win_rate": 30.5,
+        "avg_margin_pct": -11.95,
+        "liquidated": 141
+      }
+    },
+    "ema_cross": {
+      "quick": {
+        "trades": 3009,
+        "win_rate": 37.7,
+        "avg_margin_pct": -8.59,
+        "liquidated": 1
+      },
+      "even": {
+        "trades": 2572,
+        "win_rate": 49.4,
+        "avg_margin_pct": -8.33,
+        "liquidated": 57
+      },
+      "wide": {
+        "trades": 2305,
+        "win_rate": 34.6,
+        "avg_margin_pct": -6.26,
+        "liquidated": 67
+      }
+    },
+    "rsi_reversal": {
+      "quick": {
+        "trades": 1972,
+        "win_rate": 33.3,
+        "avg_margin_pct": -10.27,
+        "liquidated": 0
+      },
+      "even": {
+        "trades": 1942,
+        "win_rate": 43.4,
+        "avg_margin_pct": -13.35,
+        "liquidated": 45
+      },
+      "wide": {
+        "trades": 1848,
+        "win_rate": 29.6,
+        "avg_margin_pct": -12.83,
+        "liquidated": 55
+      }
+    },
+    "dip_trend": {
+      "quick": {
+        "trades": 2446,
+        "win_rate": 38.8,
+        "avg_margin_pct": -7.69,
+        "liquidated": 0
+      },
+      "even": {
+        "trades": 2317,
+        "win_rate": 44.7,
+        "avg_margin_pct": -13.23,
+        "liquidated": 71
+      },
+      "wide": {
+        "trades": 2117,
+        "win_rate": 31.2,
+        "avg_margin_pct": -12.24,
+        "liquidated": 81
+      }
+    },
+    "band_fade": {
+      "quick": {
+        "trades": 1761,
+        "win_rate": 40.8,
+        "avg_margin_pct": -6.77,
+        "liquidated": 0
+      },
+      "even": {
+        "trades": 1731,
+        "win_rate": 45.8,
+        "avg_margin_pct": -11.65,
+        "liquidated": 35
+      },
+      "wide": {
+        "trades": 1651,
+        "win_rate": 30.4,
+        "avg_margin_pct": -12.47,
+        "liquidated": 45
+      }
+    },
+    "big_candle": {
+      "quick": {
+        "trades": 1126,
+        "win_rate": 37.1,
+        "avg_margin_pct": -8.7,
+        "liquidated": 1
+      },
+      "even": {
+        "trades": 1104,
+        "win_rate": 49.7,
+        "avg_margin_pct": -7.87,
+        "liquidated": 43
+      },
+      "wide": {
+        "trades": 1077,
+        "win_rate": 33.7,
+        "avg_margin_pct": -7.74,
+        "liquidated": 49
+      }
+    },
+    "volume_burst": {
+      "quick": {
+        "trades": 1496,
+        "win_rate": 33.3,
+        "avg_margin_pct": -10.53,
+        "liquidated": 1
+      },
+      "even": {
+        "trades": 1475,
+        "win_rate": 45.3,
+        "avg_margin_pct": -11.9,
+        "liquidated": 40
+      },
+      "wide": {
+        "trades": 1428,
+        "win_rate": 30.5,
+        "avg_margin_pct": -11.73,
+        "liquidated": 49
+      }
+    },
+    "wick": {
+      "quick": {
+        "trades": 1457,
+        "win_rate": 32.1,
+        "avg_margin_pct": -10.93,
+        "liquidated": 0
+      },
+      "even": {
+        "trades": 1423,
+        "win_rate": 40.4,
+        "avg_margin_pct": -17.25,
+        "liquidated": 29
+      },
+      "wide": {
+        "trades": 1364,
+        "win_rate": 28.6,
+        "avg_margin_pct": -15.15,
+        "liquidated": 35
+      }
+    },
+    "momentum": {
+      "quick": {
+        "trades": 2660,
+        "win_rate": 42.3,
+        "avg_margin_pct": -6.35,
+        "liquidated": 2
+      },
+      "even": {
+        "trades": 2567,
+        "win_rate": 53.0,
+        "avg_margin_pct": -5.02,
+        "liquidated": 64
+      },
+      "wide": {
+        "trades": 2404,
+        "win_rate": 37.9,
+        "avg_margin_pct": -2.22,
+        "liquidated": 79
+      }
+    },
+    "btc_lead": {
+      "quick": {
+        "trades": 1874,
+        "win_rate": 45.5,
+        "avg_margin_pct": -5.33,
+        "liquidated": 2
+      },
+      "even": {
+        "trades": 1847,
+        "win_rate": 55.7,
+        "avg_margin_pct": -2.99,
+        "liquidated": 42
+      },
+      "wide": {
+        "trades": 1740,
+        "win_rate": 38.2,
+        "avg_margin_pct": -2.2,
+        "liquidated": 56
+      }
+    },
+    "news": {},
+    "random": {
+      "quick": {
+        "trades": 5313,
+        "win_rate": 40.2,
+        "avg_margin_pct": -7.4,
+        "liquidated": 2
+      },
+      "even": {
+        "trades": 4369,
+        "win_rate": 49.9,
+        "avg_margin_pct": -7.79,
+        "liquidated": 88
+      },
+      "wide": {
+        "trades": 3533,
+        "win_rate": 35.3,
+        "avg_margin_pct": -5.21,
+        "liquidated": 98
+      }
+    }
+  }
+}

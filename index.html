@@ -123,6 +123,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <button type="button" data-view="options" aria-pressed="false">Options</button>
     <button type="button" data-view="bot" aria-pressed="false">Bot results</button>
     <button type="button" data-view="team" aria-pressed="false">Bot team</button>
+    <button type="button" data-view="scouts" aria-pressed="false">High-risk scouts</button>
   </div>
   <div class="view" id="view-market">
     <div class="market">
@@ -171,6 +172,13 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <section class="card botdata"><h2>The bots</h2><p class="sub">Each bot trades all coins on its own idea. The Master starts by trusting every bot equally, then slowly shifts trust with their results after costs. Trust 100% is an equal share; a muted bot has no say.</p><div id="team-bots"></div></section>
     <section class="card botdata"><h2>Master positions</h2><p class="sub" id="team-note"></p><div id="team-open"></div></section>
     <section class="charts botdata" id="team-charts"></section>
+  </div>
+  <div class="view" id="view-scouts" hidden>
+    <section class="card latest botdata" id="scout-now"></section>
+    <section class="card tiles botdata" id="scout-tiles" aria-label="Scout results"></section>
+    <section class="card botdata"><h2>Ideas</h2><p class="sub">Average result per trade as a percentage of margin, after fees, GST, spread and funding. Backtest figures are for all 16 coins. An idea is only interesting if it beats Random and stays above zero.</p><div id="scout-ideas"></div></section>
+    <section class="card botdata"><h2>News headlines</h2><p class="sub">Each headline is scored by counting good and bad words, so some scores will be wrong.</p><div id="scout-news"></div></section>
+    <section class="card botdata"><h2>Latest closed trades</h2><div id="scout-trades"></div></section>
   </div>
   <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Results from the old 15-minute version are left out.</p>
 </main>
@@ -258,9 +266,9 @@ async function load() {
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
     const test = (m, f) => get(f).then(JSON.parse).then(j => { state.tests[m] = j; }).catch(() => {});
-    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json")]);
+    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
-    render(); renderTeam(); loadHeld();
+    render(); renderTeam(); renderScouts(); loadHeld();
   } catch (e) {
     $("error").textContent = "Could not load data from GitHub (" + e.message + "). Check your internet connection, then press Refresh.";
     $("error").hidden = false;
@@ -481,9 +489,10 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=13"></script>
-<script src="trade-chart.js?v=13"></script>
-<script src="team.js?v=13"></script>
+<script src="market.js?v=14"></script>
+<script src="trade-chart.js?v=14"></script>
+<script src="team.js?v=14"></script>
+<script src="scouts.js?v=14"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

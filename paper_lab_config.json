@@ -64,13 +64,13 @@
   },
   "team": {
     "capital_usd": 10000,
-    "target_vol": 0.2,
-    "min_change": 0.1,
+    "target_vol": 0.6,
+    "min_change": 0.05,
     "taker_fee_pct": 0.05,
     "gst_pct": 18,
     "slippage_pct": 0.02,
     "symbols": ["BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD", "BNBUSD", "DOGEUSD", "LTCUSD", "LINKUSD", "BCHUSD", "UNIUSD", "AAVEUSD", "ADAUSD", "AVAXUSD", "DOTUSD", "SUIUSD", "NEARUSD"],
-    "bots": {"trend": "Trend", "breakout": "20-day breakout", "strength": "Strongest vs weakest", "crowd": "Crowd sentiment (funding)", "money": "New money (open interest)", "reversal": "Reversal", "btc_lead": "Bitcoin leads", "event": "Big events (US Fed)", "cpi": "Big events (US inflation)", "fear": "Fear & Greed (against the crowd)", "random": "Random (baseline)"},
+    "bots": {"trend": "Trend", "breakout": "20-day breakout", "strength": "Strongest vs weakest", "crowd": "Crowd sentiment (funding)", "money": "New money (open interest)", "reversal": "Reversal", "btc_lead": "Bitcoin leads", "event": "Big events (US Fed)", "cpi": "Big events (US inflation)", "fear": "Fear & Greed (against the crowd)", "news": "News sentiment", "random": "Random (baseline)"},
     "events": [
       {"name": "US Fed rate decision", "at_utc": "2024-05-01T18:00:00+00:00", "bot": "event"},
       {"name": "US inflation (CPI)", "at_utc": "2024-05-15T12:30:00+00:00", "bot": "cpi"},
@@ -146,5 +146,38 @@
       {"name": "US Fed rate decision", "at_utc": "2027-11-17T19:00:00+00:00", "bot": "event"},
       {"name": "US inflation (CPI)", "at_utc": "2027-12-10T13:30:00+00:00", "bot": "cpi"}
     ]
+  },
+  "scout": {
+    "margin_usd": 20,
+    "max_open": 5,
+    "max_hold_bars": null,
+    "max_entry_lag_seconds": 21600,
+    "folder": "scout_trades",
+    "max_folder_mb": 300,
+    "news_min": 0.3,
+    "exit_rules": {
+      "quick": {"name": "Quick: target 0.6%, stop 0.4% of price", "tp_pct": 0.6, "sl_pct": -0.4},
+      "even": {"name": "Even: target 1%, stop 1% of price", "tp_pct": 1.0, "sl_pct": -1.0},
+      "wide": {"name": "Wide: target 2%, stop 1% of price", "tp_pct": 2.0, "sl_pct": -1.0}
+    },
+    "strategies": {"breakout": "Breakout", "breakout_fade": "Breakout fade", "ema_cross": "EMA cross", "rsi_reversal": "RSI reversal", "dip_trend": "Dip in trend", "band_fade": "Band fade", "big_candle": "Big candle", "volume_burst": "Volume burst", "wick": "Wick rejection", "momentum": "Hourly momentum", "btc_lead": "Bitcoin leads", "news": "News sentiment", "random": "Random (baseline)"},
+    "symbols": {
+      "BTCUSD": {"leverage": 50, "maintenance_pct": 0.25, "spread_pct": 0.001},
+      "ETHUSD": {"leverage": 50, "maintenance_pct": 0.25, "spread_pct": 0.006},
+      "SOLUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.019},
+      "XRPUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.027},
+      "BNBUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.009},
+      "DOGEUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.065},
+      "LTCUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.025},
+      "LINKUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.027},
+      "BCHUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.017},
+      "UNIUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.065},
+      "AAVEUSD": {"leverage": 50, "maintenance_pct": 1, "spread_pct": 0.032},
+      "ADAUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.163},
+      "AVAXUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.072},
+      "DOTUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.039},
+      "SUIUSD": {"leverage": 20, "maintenance_pct": 2.5, "spread_pct": 0.036},
+      "NEARUSD": {"leverage": 20, "maintenance_pct": 2.5, "spread_pct": 0.181}
+    }
   }
 }

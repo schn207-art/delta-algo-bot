@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import news
 import run_fast_paper_lab as lab
 
 MARKET = "team"
@@ -220,6 +221,15 @@ def specialists(cfg: Dict[str, Any], data: Dict[str, Any]) -> Tuple[Dict[str, Li
     index = [fear.get(str(t // 86400 - 1), 50) for t in steps]
     bots["fear"] = [[1.0 if v <= 25 else -1.0 if v >= 75 else 0.0 for v in index] for _ in range(count)]
 
+    # Follow the headlines, per coin where it has its own, otherwise the market's. There is no past data for this
+    headlines = data.get("news") or []
+    crypto = []
+    for t in steps:
+        known = news.scores(headlines, t) if headlines else {}
+        marks = [known.get(s, known.get("ALL", 0.0)) for s in cfg["symbols"]]
+        crypto.append([max(-1.0, min(1.0, 2 * m)) if abs(m) >= 0.15 else 0.0 for m in marks])
+    bots["news"] = [list(col) for col in zip(*crypto)]
+
     # Baseline: a coin flip per coin and day, the same whenever it is recomputed
     bots["random"] = [once_a_day([random.Random(t // 86400 * 100 + c).choice((-1.0, 1.0)) for t in steps], steps) for c in range(count)]
 
@@ -307,7 +317,7 @@ def tidy(values: List[float]) -> List[float]:
     return [round(v, 5) for v in values]
 
 
-def run(cfg_all: Dict[str, Any], positions: List[Dict[str, Any]], now: float) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def run(cfg_all: Dict[str, Any], positions: List[Dict[str, Any]], now: float, headlines: Any = ()) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Handle every four-hour step since the last run. Returns ([state], new rows)."""
     cfg = cfg_all["team"]
     saved = next((p for p in positions if p.get("market") == MARKET), None)
@@ -329,6 +339,7 @@ def run(cfg_all: Dict[str, Any], positions: List[Dict[str, Any]], now: float) ->
     data = load(cfg["symbols"], first - WARMUP_STEPS * STEP, last)
     # These two sites are extras: without them the last known values are used
     data["fear"] = dict(state.get("fear") or {})
+    data["news"] = list(headlines)
     try:
         data["fear"].update(load_fear(40))
     except (OSError, ValueError, KeyError, TypeError) as exc:

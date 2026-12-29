@@ -30,8 +30,8 @@ function renderTeam() {
   const rows = Object.keys(cfg.bots).map(k => ({ k, w: now.weights[k] || [], test: tests[k] }));
   const lean = w => { const l = w.filter(x => x > 0).length, s = w.filter(x => x < 0).length; return l + s ? `${l} long, ${s} short` : "Out"; };
   $("team-bots").replaceChildren(table([["Bot", r => cfg.bots[r.k]], ["Trust", r => r.k === "random" ? "Not used" : now.trust[r.k] ? pct(now.trust[r.k] * 100, 0) : "Muted", 1], ["Coins now", r => lean(r.w), 1],
-    ["Paper PnL", r => usd(now.pnl_usd[r.k]), 1], ["Test 2024–25, per year", r => perYear(r.test?.design), 1], ["Test 2026, per year", r => perYear(r.test?.unseen), 1],
-    ["Likely range, 2026", r => r.test ? signed(r.test.unseen.low) + " to " + signed(r.test.unseen.high) : "–", 1], ["Worst drop, 2026", r => r.test ? pct(r.test.unseen.worst_drop_pct, 0) : "–", 1], ["Test verdict, 2026", r => inTest(r.test?.unseen)]], rows, "No bots configured"));
+    ["Paper PnL", r => usd(now.pnl_usd[r.k]), 1], ["Test 2024–25, per year", r => r.k === "news" ? "No past data" : perYear(r.test?.design), 1], ["Test 2026, per year", r => r.k === "news" ? "No past data" : perYear(r.test?.unseen), 1],
+    ["Likely range, 2026", r => r.test && r.k !== "news" ? signed(r.test.unseen.low) + " to " + signed(r.test.unseen.high) : "–", 1], ["Worst drop, 2026", r => r.test && r.k !== "news" ? pct(r.test.unseen.worst_drop_pct, 0) : "–", 1], ["Test verdict, 2026", r => r.k === "news" ? "Untested" : inTest(r.test?.unseen)]], rows, "No bots configured"));
   $("team-note").textContent = "Position sizes are smaller for coins that move more. The last column shows the bots that agree with the Master on that coin.";
   const held = cfg.symbols.map((s, i) => ({ s, i, w: master[i] })).filter(r => Math.abs(r.w) * cap >= 1).sort((a, b) => Math.abs(b.w) - Math.abs(a.w));
   const agree = r => Object.keys(now.trust).filter(k => now.trust[k] && Math.sign(now.views[k]?.[r.i] || 0) === Math.sign(r.w) && Math.abs(now.views[k][r.i]) > 0.02).map(k => cfg.bots[k]).join(", ") || "–";

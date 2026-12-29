@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
+        with:
+          ref: main  # a queued run must start from the newest state, not the commit it was queued on
 
       - name: Setup Python
         uses: actions/setup-python@v5

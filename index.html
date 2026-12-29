@@ -6,34 +6,77 @@
 <title>DeltaAlgoBot paper trading</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b0b0b">
+<script>{ let t; try { t = localStorage.getItem("theme"); } catch {} document.documentElement.dataset.theme = t || "dark"; }</script>
 <style>
 :root {
   color-scheme: light;
   --page:#f9f9f9; --surface:#fff; --ink:#191919; --ink2:#666; --grid:#e7e7e7; --axis:#c2c2c2;
   --series:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --good:#0aac23; --bad:#dc3c3d; --good-text:#006c10; --bad-text:#b3261e; --border:rgba(11,11,11,.1);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme=dark] {
     color-scheme: dark;
     --page:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
     --series:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --good-text:#53c556; --bad-text:#f08a8a; --border:rgba(255,255,255,.1);
-  }
 }
 * { box-sizing:border-box; }
 [hidden], main.nodata .botdata { display:none !important; }
 body { margin:0; background:var(--page); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
-main { max-width:1280px; margin:0 auto; padding:20px 16px 48px; display:grid; gap:16px; }
+main { max-width:1680px; margin:0 auto; padding:0 16px 40px; display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .view { display:grid; gap:16px; min-width:0; }
 .botdata { transition:opacity .15s; }
 main.loading .botdata { opacity:.6; }
-header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 -16px; padding:8px 16px; background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:5; }
+header .tabs { gap:2px; margin-left:12px; }
+header .tabs button { border-color:transparent; background:none; color:var(--ink2); padding:0 12px; min-height:40px; }
+header .tabs button:hover { color:var(--ink); }
+header .tabs button[aria-pressed=true] { color:var(--ink); background:var(--page); font-weight:600; }
+.status { display:flex; align-items:center; gap:6px; font-size:13px; margin-left:auto; }
+.status i { width:8px; height:8px; border-radius:50%; background:var(--ink2); }
+.status.good i { background:var(--good); } .status.bad i { background:var(--bad); }
+.strip { display:flex; gap:1px; overflow-x:auto; background:var(--border); border:1px solid var(--border); border-radius:8px; }
+.strip button { flex:1 0 84px; display:grid; gap:1px; text-align:left; border:0; border-radius:0; padding:8px; font-size:13px; line-height:1.35; font-variant-numeric:tabular-nums; }
+.strip button[aria-pressed=true] { background:var(--surface); color:var(--ink); box-shadow:inset 0 -2px var(--series); }
+.strip button:focus-visible { outline-offset:-2px; }
+.strip .chg { font-size:12px; color:var(--ink2); } .strip .chg.ok { color:var(--good-text); } .strip .chg.no { color:var(--bad-text); }
+@keyframes up { from { background:color-mix(in srgb, var(--good) 35%, transparent); } }
+@keyframes down { from { background:color-mix(in srgb, var(--bad) 35%, transparent); } }
+@keyframes arrive { from { background:color-mix(in srgb, var(--series) 30%, transparent); } }
+.px.up { animation:up .7s; } .px.down { animation:down .7s; }
+.kpis { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px 24px; padding:12px 16px; font-variant-numeric:tabular-nums; }
+.kpi b { display:block; font-size:22px; font-weight:600; line-height:1.3; }
+.desk { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:12px; }
+#chart-card { display:grid; grid-template-rows:auto auto 1fr; gap:8px; padding:12px 16px; }
+#scout-chart { height:460px; }
+.pair { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; font-variant-numeric:tabular-nums; }
+.pair b { font-size:20px; }
+.facts { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:13px; min-height:20px; font-variant-numeric:tabular-nums; }
+.facts b { font-weight:600; }
+.card.feed-card { display:flex; flex-direction:column; padding:12px 0 0; }
+.feed-card h2 { padding:0 16px 8px; border-bottom:1px solid var(--grid); }
+.feed { overflow-y:auto; flex:1 1 0; min-height:0; }
+.event { display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:8px; width:100%; text-align:left; border:0; border-bottom:1px solid var(--grid); border-radius:0; padding:8px 16px; font-size:13px; line-height:1.4; font-variant-numeric:tabular-nums; }
+.event:hover { background:var(--page); } .event:focus-visible { outline-offset:-2px; }
+.event.new { animation:arrive 2.5s; }
+.line2 { display:block; }
+.panel-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.panel-head .range { gap:4px; } .panel-head .range button { min-height:36px; }
+.panel-head .filters { margin-left:auto; gap:8px 12px; } .panel-head select { min-height:36px; font-size:13px; }
+button.link { border:0; background:none; min-height:28px; padding:0; font-size:13px; font-weight:600; text-decoration:underline; text-decoration-color:var(--axis); text-underline-offset:3px; }
+.tag { font-weight:600; } .tag.long { color:var(--good-text); } .tag.short { color:var(--bad-text); }
+.way { display:inline-block; position:relative; width:96px; height:4px; border-radius:2px; background:var(--grid); vertical-align:middle; }
+.way i { position:absolute; top:-3px; width:10px; height:10px; margin-left:-5px; border-radius:50%; background:var(--ink2); border:2px solid var(--surface); }
+.way i.ok { background:var(--good); } .way i.no { background:var(--bad); }
+.diverge { display:inline-block; position:relative; width:120px; height:10px; border-left:0; background:linear-gradient(var(--axis),var(--axis)) center/1px 100% no-repeat; vertical-align:middle; }
+.diverge i { position:absolute; top:0; height:100%; } .diverge .plus { left:50%; background:var(--good); border-radius:0 4px 4px 0; } .diverge .minus { right:50%; background:var(--bad); border-radius:4px 0 0 4px; }
+@media (prefers-reduced-motion:reduce) { .px, .event { animation:none !important; } }
+@media (max-width:1100px) { .desk { grid-template-columns:minmax(0,1fr); } .feed { max-height:320px; flex:none; } }
+@media (max-width:760px) { header { position:static; } header .tabs { order:9; width:100%; margin:0; flex-wrap:nowrap; overflow-x:auto; } header .tabs button { flex:none; } #fresh, #mode { display:none; } header > button { min-height:36px; padding:0 9px; font-size:13px; } h1 { font-size:17px; } .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } #scout-chart { height:340px; } .panel-head .filters { margin-left:0; } }
 h1 { font-size:20px; margin:0; }
 h2 { font-size:15px; margin:0; }
 p { margin:0; }
 .badge { border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:13px; background:var(--surface); }
-.fresh { margin-left:auto; color:var(--ink2); font-size:13px; }
+.fresh { color:var(--ink2); font-size:13px; }
 button { font:inherit; font-size:14px; color:var(--ink); background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:0 14px; min-height:40px; cursor:pointer; }
 button:hover { border-color:var(--axis); }
 button[aria-pressed=true] { background:var(--ink); color:var(--surface); }
@@ -51,7 +94,7 @@ button[aria-pressed=true] { background:var(--ink); color:var(--surface); }
 .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
 .tiles b { display:block; font-size:26px; font-weight:600; line-height:1.3; }
 .charts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
-@media (max-width:760px) { .charts { grid-template-columns:minmax(0,1fr); } .tiles, .gates { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; } .fresh { margin-left:0; width:100%; order:9; } }
+@media (max-width:760px) { .charts { grid-template-columns:minmax(0,1fr); } .tiles, .gates { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; } }
 .plot { position:relative; margin-top:10px; height:210px; }
 .plot svg { display:block; width:100%; height:100%; touch-action:pan-y; }
 .plot text { fill:var(--ink2); font-size:12px; font-variant-numeric:tabular-nums; }
@@ -75,7 +118,6 @@ summary { cursor:pointer; font-weight:600; min-height:28px; }
 .quote b { display:block; font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
 .quote .price b { font-size:30px; line-height:1.15; }
 .quote .live { margin-left:auto; }
-.tabs button { min-height:44px; }
 .market { display:grid; grid-template-columns:minmax(0,1fr) 290px; gap:16px; }
 .bar-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; justify-content:space-between; }
 .bar-row .range button { min-height:36px; padding:0 12px; }
@@ -103,7 +145,7 @@ select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); backgr
 .filters label { display:flex; align-items:center; gap:6px; min-width:0; max-width:100%; }
 .filters select { min-width:0; }
 .pick select { min-width:0; max-width:100%; flex:0 1 460px; }
-#trade-chart, #scout-chart { height:400px; margin:14px 0 8px; }
+#trade-chart { height:400px; margin:14px 0 8px; }
 .tall .scroll { max-height:520px; overflow:auto; }
 .tall th { position:sticky; top:0; background:var(--surface); }
 button.small { min-height:32px; padding:0 10px; font-size:13px; }
@@ -115,18 +157,21 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
   <header>
     <h1>DeltaAlgoBot</h1>
     <span class="badge" id="mode">Paper trading</span>
+    <div class="tabs" id="tabs" role="group" aria-label="Pages">
+      <button type="button" data-view="scouts" aria-pressed="true">Live</button>
+      <button type="button" data-view="analysis" aria-pressed="false">Analysis</button>
+      <button type="button" data-view="team" aria-pressed="false">Bot team</button>
+      <button type="button" data-view="market" aria-pressed="false">Market</button>
+      <button type="button" data-view="options" aria-pressed="false">Options</button>
+      <button type="button" data-view="bot" aria-pressed="false">Old rules</button>
+    </div>
+    <span class="status" id="status"><i aria-hidden="true"></i><span>Connecting</span></span>
     <span class="fresh" id="fresh" role="status">Loading data…</span>
+    <button id="theme" type="button">Theme</button>
     <button id="refresh" type="button">Refresh</button>
   </header>
   <div class="card notice" id="error" role="alert" hidden></div>
-  <section class="card quote" id="quote" aria-label="Live price"></section>
-  <div class="tabs" id="tabs" role="group" aria-label="Pages">
-    <button type="button" data-view="scouts" aria-pressed="true">Live trades</button>
-    <button type="button" data-view="team" aria-pressed="false">Bot team</button>
-    <button type="button" data-view="market" aria-pressed="false">Market</button>
-    <button type="button" data-view="options" aria-pressed="false">Options</button>
-    <button type="button" data-view="bot" aria-pressed="false">Old rules</button>
-  </div>
+  <section class="card quote" id="quote" aria-label="Live price" hidden></section>
   <div class="view" id="view-market" hidden>
     <div class="market">
       <section class="card">
@@ -176,15 +221,32 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <section class="charts botdata" id="team-charts"></section>
   </div>
   <div class="view" id="view-scouts">
-    <section class="card latest botdata" id="scout-now"></section>
-    <section class="card tiles botdata" id="scout-tiles" aria-label="Results"></section>
-    <div class="filters botdata"><label class="sub">Idea <select id="scout-idea"></select></label><label class="sub">Coin <select id="scout-coin"></select></label><label class="sub">Side <select id="scout-side"></select></label></div>
-    <section class="card botdata"><div class="bar-row"><h2>Open trades</h2><label class="sub">Sort <select id="scout-sort"></select></label></div><p class="sub" id="scout-open-note"></p><div id="scout-open" class="tall"></div></section>
-    <section class="card botdata" id="scout-chart-card" hidden><h2 id="scout-chart-title"></h2><div class="gates" id="scout-chart-stats" style="margin-top:12px"></div><div id="scout-chart"></div></section>
-    <section class="card botdata"><div class="bar-row"><h2>What works</h2><label class="sub">Group by <select id="scout-group"></select></label></div><p class="sub">Average result per closed trade as a percentage of margin, after all costs. Trades opened in the same hour often ride the same market move, so an answer needs at least 30 separate hours. In the first days losing trades close sooner than winning ones, which makes results look worse than they are.</p><div id="scout-analysis"></div></section>
+    <div class="strip botdata" id="strip" role="group" aria-label="Coins"></div>
+    <section class="card kpis botdata" id="kpis" aria-label="Results"></section>
+    <div class="desk botdata">
+      <section class="card" id="chart-card">
+        <div class="bar-row"><div class="pair"><h2 id="scout-chart-title">BTCUSD</h2><b id="chart-price">–</b><span id="chart-change"></span></div>
+          <div class="range"><button type="button" id="chart-clear" hidden>Show all trades</button><div class="range" id="scout-tf" role="group" aria-label="Candle size"></div></div></div>
+        <div class="facts" id="scout-chart-stats"></div>
+        <div id="scout-chart"></div>
+      </section>
+      <section class="card feed-card"><h2>Activity</h2><div class="feed" id="feed"></div></section>
+    </div>
+    <section class="card botdata">
+      <div class="panel-head">
+        <div class="range" id="trade-tabs" role="group" aria-label="Trade lists"><button type="button" data-tab="open" aria-pressed="true">Open trades</button><button type="button" data-tab="closed" aria-pressed="false">Closed trades</button><button type="button" data-tab="news" aria-pressed="false">News</button></div>
+        <div class="filters"><label class="sub">Idea <select data-filter="idea"></select></label><label class="sub">Coin <select data-filter="coin"></select></label><label class="sub">Side <select data-filter="side"></select></label><label class="sub">Sort <select id="scout-sort"><option value="new">Newest first</option><option value="best">Best PnL first</option><option value="worst">Worst PnL first</option></select></label></div>
+      </div>
+      <p class="sub" id="trades-note" style="margin-top:8px"></p><div id="trades" class="tall"></div>
+    </section>
+    <p class="sub botdata" id="live-note"></p>
+  </div>
+  <div class="view" id="view-analysis" hidden>
+    <section class="card botdata">
+      <div class="panel-head"><h2>What works</h2><div class="filters"><label class="sub">Group by <select id="scout-group"></select></label><label class="sub">Idea <select data-filter="idea"></select></label><label class="sub">Coin <select data-filter="coin"></select></label><label class="sub">Side <select data-filter="side"></select></label><button type="button" class="small" id="scout-csv">Download CSV</button></div></div>
+      <p class="sub" style="margin-top:8px">Average result per closed trade as a percentage of margin, after all costs. Trades opened in the same hour often ride the same market move, so an answer needs at least 30 separate hours. In the first days losing trades close sooner than winning ones, which makes results look worse than they are.</p><div id="scout-analysis"></div>
+    </section>
     <div class="botdata" id="scout-curve"></div>
-    <section class="card botdata"><div class="bar-row"><h2>Closed trades</h2><button type="button" class="small" id="scout-csv">Download CSV</button></div><p class="sub" id="scout-closed-note"></p><div id="scout-trades" class="tall"></div></section>
-    <section class="card botdata"><h2>News headlines</h2><p class="sub">Each headline is scored by counting good and bad words, so some scores will be wrong.</p><div id="scout-news"></div></section>
   </div>
   <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Results from the old 15-minute version are left out.</p>
 </main>
@@ -294,7 +356,7 @@ function renderFresh() {
   const last = state.rows.at(-1); if (!last) return;
   const min = Math.max(0, Math.round((Date.now() - last.t) / 60000));
   const ago = min < 60 ? min + " min ago" : Math.floor(min / 60) + " h " + min % 60 + " min ago";
-  $("fresh").textContent = "Last check " + ago + (min > STALE_MIN ? ". Bot may have stopped, see GitHub Actions" : "");
+  $("fresh").textContent = "Last saved " + ago + (min > STALE_MIN ? ". Bot may have stopped, see GitHub Actions" : "");
   $("fresh").classList.toggle("no", min > STALE_MIN);
 }
 
@@ -495,10 +557,11 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=15"></script>
-<script src="trade-chart.js?v=15"></script>
-<script src="team.js?v=15"></script>
-<script src="scouts.js?v=15"></script>
+<script src="market.js?v=16"></script>
+<script src="trade-chart.js?v=16"></script>
+<script src="team.js?v=16"></script>
+<script src="live-engine.js?v=16"></script>
+<script src="scouts.js?v=16"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

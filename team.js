@@ -1,5 +1,13 @@
 "use strict";
 // The Bot team page: specialist bots and the Master bot that combines them
+// The Master's PnL at the live price: saved PnL plus the move since its last decision
+function teamLive() {
+  const now = teamState(), box = $("team-pnl"); if (!now || !box) return;
+  const cap = state.cfg.team.capital_usd, coins = state.cfg.team.symbols;
+  if (!coins.every(c => isNum(sc.quotes[c]?.last))) return;
+  const v = now.pnl_usd.master + coins.reduce((a, c, i) => a + now.weights.master[i] * cap * (sc.quotes[c].last / now.prices[c] - 1), 0);
+  box.textContent = usd(v); box.className = tone(v);
+}
 const teamState = () => state.positions.find(p => p.market === "team");
 const direction = v => v > 0.02 ? "Long" : v < -0.02 ? "Short" : "Out";
 const perYear = s => s ? signed(s.per_year_pct) : "–";
@@ -23,7 +31,7 @@ function renderTeam() {
   const tile = (l, v, s) => el("div", {}, el("span", { class: "sub" }, l), el("b", {}, v), el("span", { class: "sub" }, s));
   const t = tests.master, best = Object.entries(now.trust).sort((a, b) => b[1] - a[1])[0];
   $("team-tiles").replaceChildren(
-    tile("Master PnL", usd(now.pnl_usd.master), "paper, since " + time(now.started_utc)),
+    tile("Master PnL, live", el("span", { id: "team-pnl" }, usd(now.pnl_usd.master)), "paper, since " + time(now.started_utc)),
     tile("Test, 2026", perYear(t?.unseen), t ? "per year; 2024–25: " + perYear(t.design) : "no test yet"),
     tile("Most trusted bot", cfg.bots[best[0]], "trust " + pct(best[1] * 100, 0)),
     tile("Next big event", next ? until(next.t) : "–", next ? next.name + ", " + time(next.t) : "none scheduled"));
@@ -39,5 +47,5 @@ function renderTeam() {
   const live = state.rows.filter(r => r.market === "team" && isNum(r.pnl_usd?.master) && r.t >= Date.parse(now.started_utc)).map(r => ({ x: r.t, y: r.pnl_usd.master }));
   const curve = (state.tests.team?.master_curve_pct || []).map(([d, y]) => ({ x: d * 1000, y, l: new Date(d * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) }));
   const cards = [lineChart("Master paper PnL", "US dollars since the start, after fees and funding", live, usd), lineChart("Master in the backtest", "Percent of capital. The bots were designed on 2024–25; 2026 is new to them", curve, signed)];
-  $("team-charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw());
+  $("team-charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw()); teamLive();
 }

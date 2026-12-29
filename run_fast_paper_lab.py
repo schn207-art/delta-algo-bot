@@ -456,7 +456,7 @@ def main() -> None:
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         scout_line = f"SCOUT_WARN: {type(exc).__name__}: {exc}; the scouts will retry next run"
     if scouts:
-        scouts[0]["headlines"] = headlines[:25] or scouts[0].get("headlines", [])
+        scouts[0]["headlines"] = [h for h in headlines if now - h["at"] < 30 * 3600][:80] or scouts[0].get("headlines", [])
     positions = positions + team + scouts
 
     for row in rows:

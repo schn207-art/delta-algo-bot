@@ -53,7 +53,8 @@ def parse(xml: str) -> List[Dict[str, Any]]:
             continue
         title = re.sub(r"\s+", " ", field("title"))[:160]
         if title and TOPIC & set(words(title)):
-            items.append({"at": at, "title": title, "score": judge(title)})
+            coins = [c for c, names in COINS.items() if set(names.split()) & set(words(title))]
+            items.append({"at": at, "title": title, "score": judge(title), "coins": coins})
     return items
 
 
@@ -80,7 +81,7 @@ def scores(items: List[Dict[str, Any]], at: float) -> Dict[str, Optional[float]]
         return {}
     out: Dict[str, Optional[float]] = {}
     for coin, names in [("ALL", None)] + list(COINS.items()):
-        mine = recent if names is None else [i for i in recent if set(names.split()) & set(words(i["title"]))]
+        mine = recent if names is None else [i for i in recent if coin in i["coins"]]
         if mine:
             weights = [0.5 ** ((at - i["at"]) / HALF_LIFE) for i in mine]
             out[coin] = round(sum(w * i["score"] for w, i in zip(weights, mine)) / (sum(weights) + 0.5), 3)

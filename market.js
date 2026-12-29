@@ -226,10 +226,9 @@ async function loadHeld() {
 }
 let busy = false, lastGood = null, lastChain = 0;
 async function pollMarket(force) {
-  if (busy) return; busy = true;
+  if (busy || !["market", "options", "bot"].includes(live.view)) return; busy = true;
   const coin = state.coin, jobs = [delta("tickers/" + coin).then(renderQuote)];
   if (live.view === "market") jobs.push(tickChart(), delta(`l2orderbook/${coin}?depth=10`).then(b => { if (coin === state.coin) renderBook(b); }), loadHeld(), loadTrade());
-  if (live.view === "scouts") jobs.push(loadScoutQuotes(force === true));
   if (live.view === "options" && (force === true || Date.now() - lastChain >= CHAIN_MS)) jobs.push(loadChain().then(() => { lastChain = Date.now(); }));
   const bad = (await Promise.allSettled(jobs)).find(r => r.status === "rejected");
   if (!bad) lastGood = Date.now(); else console.warn(bad.reason);
@@ -275,11 +274,15 @@ $("expiry").onchange = e => { live.expiry = e.target.value; renderChain(); loadC
 for (const b of $("tabs").children) b.onclick = () => {
   live.view = b.dataset.view;
   for (const x of $("tabs").children) { x.setAttribute("aria-pressed", String(x === b)); $("view-" + x.dataset.view).hidden = x !== b; }
-  if (live.view === "scouts") scoutChart().catch(() => {});
+  $("quote").hidden = !["market", "options"].includes(live.view); scrollTo(0, 0);
+  if (live.view === "scouts") drawChart(!sc.shown).catch(() => {});
+  if (live.view === "analysis") renderAnalysis();
+  if (live.view === "team") teamLive();
   if (live.view === "bot" || live.view === "team") document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw());
   else pollMarket(true);
 };
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { theme(); themeTrade(); });
+function setTheme(name) { document.documentElement.dataset.theme = name; theme(); themeTrade(); themeScoutChart(); if (sc.shown) drawChart(false).catch(() => {}); }
+$("theme").onclick = () => { const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; try { localStorage.setItem("theme", next); } catch { /* storage blocked */ } setTheme(next); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pollMarket(true); });
 setInterval(() => { if (!document.hidden) pollMarket(); }, POLL_MS);
 theme();

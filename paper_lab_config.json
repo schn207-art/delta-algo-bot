@@ -29,13 +29,19 @@
     "long": {"name": "Longer hold: no TP or SL, 2 hours", "tp_pct": null, "sl_pct": null, "max_hold_bars": 24}
   },
   "futures": {
-    "symbol": "BTCUSD",
+    "symbols": {
+      "BTCUSD": {"contract_value": 0.001},
+      "ETHUSD": {"contract_value": 0.01}
+    },
+    "contracts": 50,
+    "leverage": 50,
+    "maintenance_margin_pct": 0.25,
     "taker_fee_pct": 0.05,
     "gst_pct": 18,
     "exit_rules": {
-      "fut_small": {"name": "Small move: TP 1%, SL 0.5%, 4 hours", "tp_pct": 1.0, "sl_pct": -0.5, "max_hold_bars": 48},
-      "fut_medium": {"name": "Medium move: TP 2%, SL 1%, 12 hours", "tp_pct": 2.0, "sl_pct": -1.0, "max_hold_bars": 144},
-      "fut_large": {"name": "Large move: TP 3%, SL 1.5%, 24 hours", "tp_pct": 3.0, "sl_pct": -1.5, "max_hold_bars": 288}
+      "m30": {"name": "30/20: TP 30%, SL 20% of margin, no time limit", "tp_pct": 0.6, "sl_pct": -0.4, "max_hold_bars": null},
+      "m100": {"name": "100/50: TP 100%, SL 50% of margin, no time limit", "tp_pct": 2.0, "sl_pct": -1.0, "max_hold_bars": null},
+      "m150": {"name": "150/50: TP 150%, SL 50% of margin, no time limit", "tp_pct": 3.0, "sl_pct": -1.0, "max_hold_bars": null}
     }
   },
   "hourly": {
@@ -44,7 +50,7 @@
       "random": "Random (baseline)"
     },
     "exit_rules": {
-      "trail": {"name": "Trailing stop: starts 4 ATR away, trails 8 ATR, 20 days at most", "stop_atr": 4, "trail_atr": 8, "max_hold_bars": 480}
+      "trail": {"name": "10x trailing stop: starts 4 ATR away, trails 8 ATR, 20 days at most", "leverage": 10, "stop_atr": 4, "trail_atr": 8, "max_hold_bars": 480}
     }
   },
   "risk": {

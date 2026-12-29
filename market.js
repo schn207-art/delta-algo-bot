@@ -98,14 +98,14 @@ function setBars() {
 function legend(b) {
   if (!b) { $("ohlc").textContent = ""; return; }
   const ch = (b.close - b.open) / b.open * 100;
-  $("ohlc").replaceChildren(`${clock(b.time, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  Open ${num(b.open, 1)}  High ${num(b.high, 1)}  Low ${num(b.low, 1)}  Close ${num(b.close, 1)}  `,
+  $("ohlc").replaceChildren(`${clock(b.time, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  Open ${num(b.open, places())}  High ${num(b.high, places())}  Low ${num(b.low, places())}  Close ${num(b.close, places())}  `,
     el("span", { class: ch < 0 ? "no" : "ok" }, signed(ch)), `  Volume ${big(b.volume)}`);
 }
 let hovering = false;
 chart.subscribeCrosshairMove(p => { const b = p.time && p.seriesData.get(candles), i = b ? live.bars.find(x => x.time === p.time) : null; hovering = !!i; legend(i || live.bars.at(-1)); });
 
 async function getBars(start, end) {
-  const r = await delta(`history/candles?resolution=${live.tf}&symbol=BTCUSD&start=${Math.floor(start)}&end=${Math.floor(end)}`);
+  const r = await delta(`history/candles?resolution=${live.tf}&symbol=${state.coin}&start=${Math.floor(start)}&end=${Math.floor(end)}`);
   return r.filter(b => [b.time, b.open, b.high, b.low, b.close].every(isNum)).sort((a, b) => a.time - b.time);
 }
 async function loadChart() {
@@ -143,7 +143,7 @@ function drawMarkers() {
   const step = FRAMES[live.tf], first = live.bars[0].time, out = [], seen = new Set();
   const add = (t, m) => { const at = Math.floor(t / 1000 / step) * step; if (at >= first) out.push({ time: at, ...m }); };
   for (const r of state.rows) {
-    if (!inMarket(r)) continue;
+    if (!inMarket(r) || !["OPEN", "CLOSED"].includes(r.status)) continue;
     if (live.rule !== "all" && stratOf(r) !== live.rule) continue;
     // One signal is traded once per exit rule; draw a single arrow for it
     const id = [r.status, stratOf(r), r.t, r.side].join();
@@ -162,19 +162,20 @@ function drawMarkers() {
 
 /* ---- Price strip and order book ---- */
 function renderQuote(q) {
+  if (q.symbol !== state.coin) return; // the coin changed while this was loading
   const ch = val(q.ltp_change_24h), item = (l, v, c) => el("div", {}, el("span", { class: "sub" }, l), el("b", { class: c || "" }, v));
-  const price = item("BTCUSD last price", num(val(q.close), 1)); price.className = "price";
-  $("quote").replaceChildren(price, item("24h change", signed(ch), ch < 0 ? "no" : "ok"), item("Mark price", num(val(q.mark_price), 1)), item("24h high", num(val(q.high), 1)), item("24h low", num(val(q.low), 1)),
+  const price = item(state.coin + " last price", num(val(q.close), places())); price.className = "price";
+  $("quote").replaceChildren(price, item("24h change", signed(ch), ch < 0 ? "no" : "ok"), item("Mark price", num(val(q.mark_price), places())), item("24h high", num(val(q.high), places())), item("24h low", num(val(q.low), places())),
     item("24h volume", "$" + big(q.turnover_usd)), item("Open interest", "$" + big(q.oi_value_usd)), item("Funding rate", isFinite(val(q.funding_rate)) ? num(val(q.funding_rate), 4) + "%" : "–"),
     el("span", { class: "sub live", id: "live" }));
-  live.spot = val(q.spot_price);
+  live.spot = state.coin === "BTCUSD" ? val(q.spot_price) : null; // the option chain is Bitcoin only
 }
 function renderBook(b) {
   const side = list => { let sum = 0; return list.slice(0, 10).map(l => ({ p: val(l.price), s: val(l.size), t: sum += val(l.size) })); };
   const asks = side(b.sell), bids = side(b.buy), max = Math.max(asks.at(-1)?.t || 0, bids.at(-1)?.t || 0) || 1;
-  const row = (l, c) => { const i = el("i"); i.style.width = l.t / max * 100 + "%"; return el("div", { class: "lvl " + c }, el("span", { class: c === "ask" ? "no" : "ok" }, num(l.p, 1)), el("span", {}, num(l.s, 0)), el("span", {}, num(l.t, 0)), i); };
+  const row = (l, c) => { const i = el("i"); i.style.width = l.t / max * 100 + "%"; return el("div", { class: "lvl " + c }, el("span", { class: c === "ask" ? "no" : "ok" }, num(l.p, places())), el("span", {}, num(l.s, 0)), el("span", {}, num(l.t, 0)), i); };
   $("book").replaceChildren(el("div", { class: "lvl sub" }, el("span", {}, "Price"), el("span", {}, "Size"), el("span", {}, "Total")),
-    ...asks.slice().reverse().map(l => row(l, "ask")), el("div", { class: "mid sub" }, asks.length && bids.length ? "Spread " + num(asks[0].p - bids[0].p, 1) : "No quotes"), ...bids.map(l => row(l, "bid")));
+    ...asks.slice().reverse().map(l => row(l, "ask")), el("div", { class: "mid sub" }, asks.length && bids.length ? "Spread " + num(asks[0].p - bids[0].p, places()) : "No quotes"), ...bids.map(l => row(l, "bid")));
 }
 
 /* ---- Option chain ---- */
@@ -226,8 +227,8 @@ async function loadHeld() {
 let busy = false, lastGood = null, lastChain = 0;
 async function pollMarket(force) {
   if (busy) return; busy = true;
-  const jobs = [delta("tickers/BTCUSD").then(renderQuote)];
-  if (live.view === "market") jobs.push(tickChart(), delta("l2orderbook/BTCUSD?depth=10").then(renderBook), loadHeld(), loadTrade());
+  const coin = state.coin, jobs = [delta("tickers/" + coin).then(renderQuote)];
+  if (live.view === "market") jobs.push(tickChart(), delta(`l2orderbook/${coin}?depth=10`).then(b => { if (coin === state.coin) renderBook(b); }), loadHeld(), loadTrade());
   if (live.view === "options" && (force === true || Date.now() - lastChain >= CHAIN_MS)) jobs.push(loadChain().then(() => { lastChain = Date.now(); }));
   const bad = (await Promise.allSettled(jobs)).find(r => r.status === "rejected");
   if (!bad) lastGood = Date.now(); else console.warn(bad.reason);
@@ -242,6 +243,20 @@ $("tf").replaceChildren(...Object.keys(FRAMES).filter(k => k !== "1m").map(k => 
   b.onclick = () => setFrame(k);
   return b;
 }));
+function setCoin(k) {
+  if (k === state.coin) return;
+  state.coin = k; tc.picked = null;
+  nameCoin();
+  live.bars = []; live.token++; setBars(); markers.setMarkers([]);
+  loadChart().catch(() => {}); pollMarket(true);
+}
+function nameCoin() {
+  const c = state.coin, format = { type: "price", precision: places(), minMove: c === "ETHUSD" ? 0.05 : 0.5 };
+  $("chart-title").textContent = c + " perpetual";
+  $("book-note").textContent = `${c}, size in contracts of ${c === "ETHUSD" ? "0.01 ETH" : "0.001 BTC"}`;
+  candles.applyOptions({ priceFormat: format });
+}
+nameCoin();
 function setFrame(k) {
   if (k === live.tf) return;
   live.tf = k;

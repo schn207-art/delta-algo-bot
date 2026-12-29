@@ -252,8 +252,8 @@ def make_trade_id(strategy: str, exit_rule: str, bar_key: str, symbol: str) -> s
     return "LAB-" + hashlib.sha1(f"{strategy}:{exit_rule}:{bar_key}:{symbol}".encode("utf-8")).hexdigest()[:10].upper()
 
 
-def last_processed_bar(signals_path: Path, timeframe: str) -> Optional[float]:
-    """Start time of the newest candle already recorded for this timeframe."""
+def last_processed_bar(signals_path: Path, timeframe: str, symbol: str = "BTCUSD") -> Optional[float]:
+    """Start time of the newest candle already recorded for this timeframe and symbol."""
     latest: Optional[float] = None
     if not signals_path.exists():
         return None
@@ -262,7 +262,8 @@ def last_processed_bar(signals_path: Path, timeframe: str) -> Optional[float]:
             row = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if row.get("timeframe") == timeframe and row.get("status") != "CLOSED" and row.get("bar_utc"):
+        # Only candle rows count. Those without a symbol are BTCUSD.
+        if row.get("timeframe") == timeframe and row.get("status") == "IDLE" and row.get("bar_utc") and (row.get("symbol") or "BTCUSD") == symbol:
             started = parse_iso(row["bar_utc"])
             latest = started if latest is None else max(latest, started)
     return latest
@@ -405,19 +406,25 @@ def main() -> None:
         hourly = [p for p in positions if p.get("market") == hourly_trend.MARKET]
         options, rows = process_bars(cfg, closed_bars, todo, options, pick, make_price_lookup(now))
 
-        symbol = cfg["futures"]["symbol"]
-        quotes = api_get("/tickers/" + symbol, {})["quotes"]
-        bid, ask = float(quotes["best_bid"]), float(quotes["best_ask"])
-        longest = max(int(rule["max_hold_bars"]) for rule in cfg["futures"]["exit_rules"].values()) * bar_seconds
-        funding = futures_lab.fetch_funding(symbol, oldest - longest - 8 * 3600, now)
-        futures, future_rows, decisions = futures_lab.process_bars(
-            cfg, closed_bars, todo, futures, (ask - bid) / ask * 100.0, funding)
-        for row in rows:
-            if row["status"] == "IDLE":
-                row["futures_decisions"] = decisions[row["bar_key"]]
-        hourly, hourly_rows = hourly_trend.run(cfg, signals_path, hourly, (ask - bid) / ask * 100.0, now)
-        rows = sorted(rows + future_rows + hourly_rows, key=lambda r: parse_iso(r["ts_utc"]))
-        positions = options + futures + hourly
+        new_rows: List[Dict[str, Any]] = []
+        still_open: List[Dict[str, Any]] = []
+        for symbol in cfg["futures"]["symbols"]:
+            quotes = api_get("/tickers/" + symbol, {})["quotes"]
+            bid, ask = float(quotes["best_bid"]), float(quotes["best_ask"])
+            spread = (ask - bid) / ask * 100.0
+            held, trades, checks = futures_lab.run_symbol(cfg, symbol, signals_path, [p for p in futures if p["symbol"] == symbol], spread, now)
+            if symbol == "BTCUSD":
+                # Bitcoin's candle rows already exist for the options, so only add the decisions
+                for row in rows:
+                    if row["status"] == "IDLE" and row["bar_key"] in checks:
+                        row["futures_decisions"] = checks[row["bar_key"]]["futures_decisions"]
+            else:
+                new_rows.extend(checks.values())
+            held_hourly, hourly_rows = hourly_trend.run(cfg, symbol, signals_path, [p for p in hourly if p["symbol"] == symbol], spread, now)
+            still_open.extend(held + held_hourly)
+            new_rows.extend(trades + hourly_rows)
+        rows = sorted(rows + new_rows, key=lambda r: parse_iso(r["ts_utc"]))
+        positions = options + still_open
     except (OSError, ValueError, KeyError, TypeError) as exc:
         append_log(log_path, f"FETCH_WARN: {type(exc).__name__}: {exc}; these candles will be retried next run")
         return

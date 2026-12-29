@@ -17,7 +17,8 @@ const tradeSeries = tradeChart.addSeries(LC.CandlestickSeries, {
   // Keep target and stop on screen even when price is far from them
   autoscaleInfoProvider: base => {
     const r = base(); if (!r || !tc.trade) return r;
-    const v = [tc.trade.target, tc.trade.stop, tc.trade.entry].filter(isNum);
+    const near = Math.abs(tc.trade.liq / tc.trade.entry - 1) < 0.03 ? tc.trade.liq : null; // a far liquidation price would squash the chart
+    const v = [tc.trade.target, tc.trade.stop, tc.trade.entry, near].filter(isNum);
     return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, ...v), maxValue: Math.max(r.priceRange.maxValue, ...v) } };
   },
 });
@@ -26,6 +27,9 @@ const tradeMarks = LC.createSeriesMarkers(tradeSeries, []);
 
 // The chart gets its real width only after its card becomes visible
 tradeChart.timeScale().subscribeSizeChange(() => tradeChart.timeScale().fitContent());
+
+// Levered futures show target and stop as a percentage of margin
+const pctOf = (t, v) => t.fut && t.row.leverage ? signed(v * t.row.leverage) + " of margin" : signed(v);
 
 function allTrades() {
   if (!state.cfg) return [];
@@ -36,8 +40,8 @@ function allTrades() {
     const fut = isFut(marketOf(r)), side = r.side === "SHORT" ? -1 : 1;
     const level = p => !isNum(p) ? null : fut ? entry * (1 + side * p / 100) : entry * (1 + p / 100) / (1 - spread / 200);
     const rule = rulesOf(marketOf(r))[exitOf(r)] || {}, tp = r.tp_pct ?? rule.tp_pct, sl = r.sl_pct ?? rule.sl_pct;
-    return { id: r.trade_id, fut, side, row: r, name: fut ? sideOf(r) + " " + r.symbol : optionName(r.symbol), strategy: `${stratName(stratOf(r))}, ${exitShort(exitOf(r)).toLowerCase()}`, symbol: r.symbol, entry, spread, tp, sl, target: level(tp), stop: r.stop_price ?? level(sl), trailing: isNum(r.stop_price), start: Date.parse(r.entry_ts_utc) / 1000,
-      held: r.bars_held ?? 0, max: r.max_hold_bars ?? rule.max_hold_bars, pnl: exit ? r.pnl_pct : r.last_pnl_pct, exit };
+    return { id: r.trade_id, fut, side, row: r, name: fut ? sideOf(r) + " " + r.symbol : optionName(r.symbol), strategy: `${stratName(stratOf(r))}, ${exitShort(exitOf(r)).toLowerCase()}`, symbol: r.symbol, entry, spread, tp, sl, target: level(tp), stop: r.stop_price ?? level(sl), trailing: isNum(r.stop_price), liq: r.liq_price, start: Date.parse(r.entry_ts_utc) / 1000,
+      held: r.bars_held ?? 0, max: "max_hold_bars" in r ? r.max_hold_bars : rule.max_hold_bars, pnl: exit ? r.pnl_pct : r.last_pnl_pct, exit };
   };
   const good = t => t.symbol && isNum(t.entry) && isNum(t.start);
   const open = state.positions.filter(inMarket).map(p => build(p, null)).filter(good);
@@ -54,9 +58,9 @@ function syncTrades() {
     el("optgroup", { label: name }, ...ts.map(t => el("option", { value: t.id }, `${t.strategy}: ${t.name}, opened ${clock(t.start, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${t.exit && isNum(t.pnl) ? " (" + signed(t.pnl) + ")" : ""}`)))));
   $("trade-title").textContent = isFut(state.market) ? "Futures trade chart" : "Option trade chart";
   $("trade-note").textContent = state.market === "hourly"
-    ? "BTCUSD price. There is no target: the stop starts 4 ATR away and follows the best price 8 ATR behind, once an hour. For a closed trade the line shows the final stop. Final PnL includes fees, GST and funding."
+    ? state.coin + " price. There is no target: the stop starts 4 ATR away and follows the best price 8 ATR behind, once an hour. For a closed trade the line shows the final stop. Final PnL includes fees, GST and funding."
     : state.market === "futures"
-    ? "BTCUSD price. Target and stop trigger as soon as a candle touches them. If one candle touches both, the bot counts the stop, the worse result. Final PnL includes fees, GST and funding."
+    ? state.coin + " price. Target and stop trigger as soon as a candle touches them. If one candle touches both, the bot counts the stop, the worse result. Final PnL includes fees, GST and funding."
     : "Mark price of the option. The bot checks target and stop only when a 5-minute candle closes, so a quick touch in between does not close the trade, and the final PnL can be past the line.";
   if (!now) { tc.trade = null; tc.token++; return; } // the new token drops any load still running
   box.value = now.id;
@@ -69,9 +73,11 @@ function drawLevels() {
   tc.levels.forEach(l => tradeSeries.removePriceLine(l)); tc.levels = [];
   const t = tc.trade; if (!t) return;
   const line = (price, title, color, style) => tc.levels.push(tradeSeries.createPriceLine({ price, title, color: css(color), lineWidth: 2, lineStyle: style, axisLabelVisible: true }));
-  if (isNum(t.target)) line(t.target, "TP " + signed(t.tp), "--good", LC.LineStyle.Dashed);
+  tradeSeries.applyOptions({ priceFormat: { type: "price", precision: places(), minMove: places() === 2 ? 0.05 : 0.1 } });
+  if (isNum(t.liq)) line(t.liq, "Liquidation", "--ink2", LC.LineStyle.Dotted);
+  if (isNum(t.target)) line(t.target, "TP " + pctOf(t, t.tp), "--good", LC.LineStyle.Dashed);
   line(t.entry, "Entry", "--series", LC.LineStyle.Solid);
-  if (isNum(t.stop)) line(t.stop, t.trailing ? "Stop" : "SL " + signed(t.sl), "--bad", LC.LineStyle.Dashed);
+  if (isNum(t.stop)) line(t.stop, t.trailing ? "Stop" : "SL " + pctOf(t, t.sl), "--bad", LC.LineStyle.Dashed);
 }
 
 async function loadTrade(reset) {
@@ -84,8 +90,8 @@ async function loadTrade(reset) {
   if (t.exit && now > t.exit.at + holdView() / 2) tc.done = t.id + tc.tf; // finished trades stop refreshing
   // A trade happens at a candle's close, so mark the candle that ends at that moment
   const at = s => Math.floor((s - 1) / step) * step, buy = { position: "belowBar", shape: "arrowUp" }, sell = { position: "aboveBar", shape: "arrowDown" };
-  const marks = [{ time: at(t.start), ...(t.side < 0 ? sell : buy), color: css("--series"), text: (t.fut ? sideOf(t.row) : "Buy") + " " + num(t.entry, 1) }];
-  if (t.exit) marks.push({ time: at(t.exit.at), ...(t.side < 0 ? buy : sell), color: css("--ink2"), text: (t.fut ? "Close " : "Sell ") + num(t.exit.price, 1) });
+  const marks = [{ time: at(t.start), ...(t.side < 0 ? sell : buy), color: css("--series"), text: (t.fut ? sideOf(t.row) : "Buy") + " " + num(t.entry, places()) }];
+  if (t.exit) marks.push({ time: at(t.exit.at), ...(t.side < 0 ? buy : sell), color: css("--ink2"), text: (t.fut ? "Close " : "Sell ") + num(t.exit.price, places()) });
   tradeMarks.setMarkers(bars.length ? marks : []);
   if (reset) tradeChart.timeScale().fitContent();
   renderTradeStats(t.exit ? null : live.held[t.symbol] ?? bars.at(-1)?.close);
@@ -98,11 +104,14 @@ function renderTradeStats(mark) {
   const gap = v => isNum(mark) ? num(Math.abs(v / mark - 1) * 100, t.fut ? 2 : 1) + "% away" : "";
   $("trade-stats").replaceChildren(
     item(t.exit ? "Final PnL" : "PnL now", signed(pnl), pnl < 0 ? "no" : "ok", t.exit ? t.exit.reason : t.fut ? "after fees, if closed now" : "if sold now"),
-    item("Entry price", num(t.entry, 1), "", clock(t.start, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
-    t.exit ? item("Exit price", num(t.exit.price, 1), "", clock(t.exit.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : item("Mark price", num(mark, 1), "", "live"),
-    item("Target (TP)", isNum(t.target) ? num(t.target, 1) : "None", "", !isNum(t.target) ? (t.trailing ? "the trailing stop closes it" : "closes at the time limit") : t.exit ? signed(t.tp) : signed(t.tp) + ", " + gap(t.target)),
-    item("Stop loss (SL)", isNum(t.stop) ? num(t.stop, 1) : "None", "", !isNum(t.stop) ? "can lose more" : t.trailing ? (t.exit ? "final stop" : "follows the price, " + gap(t.stop)) : t.exit ? signed(t.sl) : signed(t.sl) + ", " + gap(t.stop)),
-    t.exit ? item("Held for", span(t.held * FRAMES[tfOf(state.market)] / 60)) : item("Time limit", left > 0 ? span(left) + " left" : "Reached", "", left > 0 ? "then the bot closes it" : "closes at the bot's next run"));
+    item("Entry price", num(t.entry, places()), "", clock(t.start, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
+    t.exit ? item("Exit price", num(t.exit.price, places()), "", clock(t.exit.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : item("Mark price", num(mark, places()), "", "live"),
+    item("Target (TP)", isNum(t.target) ? num(t.target, places()) : "None", "", !isNum(t.target) ? (t.trailing ? "the trailing stop closes it" : "closes at the time limit") : t.exit ? pctOf(t, t.tp) : pctOf(t, t.tp) + ", " + gap(t.target)),
+    item("Stop loss (SL)", isNum(t.stop) ? num(t.stop, places()) : "None", "", !isNum(t.stop) ? "can lose more" : t.trailing ? (t.exit ? "final stop" : "follows the price, " + gap(t.stop)) : t.exit ? pctOf(t, t.sl) : pctOf(t, t.sl) + ", " + gap(t.stop)),
+    ...(isNum(t.liq) ? [item("Margin", "$" + num(t.row.margin_usd), "", `${t.row.contracts} contracts at ${t.row.leverage}x`),
+      item(t.exit ? "PnL (USD)" : "PnL now (USD)", usd(pnl / 100 * t.row.notional_usd), pnl < 0 ? "no" : "ok", signed(pnl * t.row.leverage) + " on margin"),
+      item("Liquidation price", num(t.liq, places()), "", t.exit ? "" : gap(t.liq))] : []),
+    !t.exit && !t.max ? item("Time limit", "None", "", "only target or stop closes it") : t.exit ? item("Held for", span(t.held * FRAMES[tfOf(state.market)] / 60)) : item("Time limit", left > 0 ? span(left) + " left" : "Reached", "", left > 0 ? "then the bot closes it" : "closes at the bot's next run"));
 }
 
 function showTrade(id) {

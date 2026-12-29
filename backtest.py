@@ -60,8 +60,8 @@ def summarize(pnls: List[float]) -> Dict[str, Any]:
         return {"trades": n}
     mean = sum(pnls) / n
     margin = 1.96 * math.sqrt(sum((p - mean) ** 2 for p in pnls) / (n - 1) / n)
-    return {"trades": n, "win_rate": round(sum(p > 0 for p in pnls) / n * 100, 1), "avg_pnl": round(mean, 2),
-            "low": round(mean - margin, 2), "high": round(mean + margin, 2)}
+    return {"trades": n, "win_rate": round(sum(p > 0 for p in pnls) / n * 100, 1), "avg_pnl": round(mean, 4),
+            "low": round(mean - margin, 4), "high": round(mean + margin, 4)}
 
 
 def summarize_rules(closed: List[Dict[str, Any]], rules: Any, strategies: Any, middle: float) -> Dict[str, Any]:
@@ -76,7 +76,7 @@ def summarize_rules(closed: List[Dict[str, Any]], rules: Any, strategies: Any, m
             stats = summarize([r["pnl_pct"] for r in mine])
             stats["first_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) < middle]).get("avg_pnl")
             stats["second_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) >= middle]).get("avg_pnl")
-            stats["exits"] = {k: sum(r["exit_reason"] == k for r in mine) for k in ("TP", "SL", "TRAIL", "TIME_STOP")}
+            stats["exits"] = {k: sum(r["exit_reason"] == k for r in mine) for k in ("TP", "SL", "TRAIL", "LIQ", "TIME_STOP")}
             result[rule][group] = stats
             print(rule, group, stats, flush=True)
     return result

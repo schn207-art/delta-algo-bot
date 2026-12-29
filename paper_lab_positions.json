@@ -950,6 +950,173 @@
       "DOTUSD": 0.5166,
       "SUIUSD": 0.5545,
       "NEARUSD": 2.235
+    },
+    "trades": {
+      "trend": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "BTCUSD": 1.7449,
+          "ETHUSD": 1.0973,
+          "SOLUSD": 0.6961,
+          "XRPUSD": 4.5463,
+          "BNBUSD": 0.7697,
+          "DOGEUSD": 6.6272,
+          "LTCUSD": -5.8553,
+          "LINKUSD": 3.5667,
+          "BCHUSD": 5.8004,
+          "UNIUSD": -0.305,
+          "AAVEUSD": 0.6694,
+          "ADAUSD": 0.0196,
+          "AVAXUSD": -2.8892,
+          "DOTUSD": -3.3722,
+          "SUIUSD": 2.5798,
+          "NEARUSD": -4.7269
+        }
+      },
+      "breakout": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "ETHUSD": -6.6843,
+          "XRPUSD": -10.5716,
+          "BNBUSD": -4.1222,
+          "UNIUSD": 0.8725,
+          "AAVEUSD": -7.919,
+          "DOTUSD": -4.752,
+          "NEARUSD": -7.5592
+        }
+      },
+      "strength": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "BTCUSD": 3.5229,
+          "ETHUSD": -4.902,
+          "SOLUSD": -0.2511,
+          "XRPUSD": 8.1777,
+          "BNBUSD": 1.1429,
+          "DOGEUSD": 0.8863,
+          "LTCUSD": 5.8841,
+          "LINKUSD": 2.9886,
+          "BCHUSD": -8.1599,
+          "UNIUSD": 0.7562,
+          "AAVEUSD": -7.919,
+          "ADAUSD": 0.006,
+          "AVAXUSD": 0.7837,
+          "DOTUSD": -1.5839,
+          "SUIUSD": -1.2361,
+          "NEARUSD": -6.5514
+        }
+      },
+      "crowd": {
+        "closed": 0,
+        "won": 0,
+        "open": {}
+      },
+      "money": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "SOLUSD": 1.7614,
+          "BNBUSD": 1.9049,
+          "DOGEUSD": 13.2994,
+          "LTCUSD": -11.8594,
+          "UNIUSD": 0.8725,
+          "ADAUSD": 0.0298,
+          "DOTUSD": -4.752,
+          "SUIUSD": 4.2654
+        }
+      },
+      "reversal": {
+        "closed": 0,
+        "won": 0,
+        "open": {}
+      },
+      "btc_lead": {
+        "closed": 0,
+        "won": 0,
+        "open": {}
+      },
+      "event": {
+        "closed": 0,
+        "won": 0,
+        "open": {}
+      },
+      "cpi": {
+        "closed": 0,
+        "won": 0,
+        "open": {}
+      },
+      "fear": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "BTCUSD": -6.8458,
+          "ETHUSD": -6.6843,
+          "SOLUSD": -3.7654,
+          "XRPUSD": -10.5716,
+          "BNBUSD": -4.1222,
+          "DOGEUSD": -15.1179,
+          "LTCUSD": 9.8065,
+          "LINKUSD": -8.4807,
+          "BCHUSD": -17.4865,
+          "UNIUSD": 0.8725,
+          "AAVEUSD": -7.919,
+          "ADAUSD": -2.1383,
+          "AVAXUSD": 2.3512,
+          "DOTUSD": 3.0004,
+          "SUIUSD": -6.1802,
+          "NEARUSD": 6.1465
+        }
+      },
+      "news": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "BTCUSD": -4.9587,
+          "ETHUSD": -2.9107,
+          "SOLUSD": -3.8135
+        }
+      },
+      "random": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "BTCUSD": 4.8036,
+          "ETHUSD": -6.6843,
+          "SOLUSD": 1.7614,
+          "XRPUSD": 8.1777,
+          "BNBUSD": -4.1222,
+          "DOGEUSD": -15.1179,
+          "LTCUSD": 9.8065,
+          "LINKUSD": -8.4807,
+          "BCHUSD": 15.6439,
+          "UNIUSD": 0.8725,
+          "AAVEUSD": -7.919,
+          "ADAUSD": 0.0298,
+          "AVAXUSD": 2.3512,
+          "DOTUSD": 3.0004,
+          "SUIUSD": 4.2654,
+          "NEARUSD": -7.5592
+        }
+      },
+      "master": {
+        "closed": 0,
+        "won": 0,
+        "open": {
+          "ETHUSD": -1.7862,
+          "SOLUSD": -0.2298,
+          "XRPUSD": -0.5442,
+          "DOGEUSD": 0.7037,
+          "BCHUSD": -1.3435,
+          "UNIUSD": 0.2829,
+          "AAVEUSD": -2.0885,
+          "ADAUSD": 0.0025,
+          "DOTUSD": -1.0108,
+          "NEARUSD": -1.3045
+        }
+      }
     }
   },
   {

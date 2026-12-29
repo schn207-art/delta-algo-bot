@@ -266,7 +266,25 @@ def new_state(names: List[str]) -> Dict[str, Any]:
         "market": MARKET, "at_utc": None, "trust": {k: 1.0 for k in names if k != "random"},
         "record": {"count": 0, "sum": {k: 0.0 for k in names}, "squares": {k: 0.0 for k in names}},
         "views": {}, "weights": {}, "due_cost": {k: 0.0 for k in keys}, "pnl_usd": {k: 0.0 for k in keys},
+        "trades": {k: {"closed": 0, "won": 0, "open": {}} for k in keys},
     }
+
+
+def count_trades(book: Dict[str, Any], symbols: List[str], old: List[float], new: List[float], moved: List[float], fee: float, cap: float) -> None:
+    """A trade is one coin's position from opening until it is closed or turned around. "open" holds each open trade's PnL so far."""
+    side = lambda w: (w > 0) - (w < 0)
+    for c, s in enumerate(symbols):
+        stays = side(old[c]) == side(new[c])
+        if old[c]:
+            pnl = book["open"].get(s, 0.0) + (moved[c] - fee * abs(new[c] - old[c] if stays else old[c])) * cap
+            if stays:
+                book["open"][s] = pnl
+            else:
+                book["open"].pop(s, None)
+                book["closed"] += 1
+                book["won"] += pnl > 0
+        if new[c] and not stays:
+            book["open"][s] = -fee * abs(new[c]) * cap
 
 
 def advance(cfg: Dict[str, Any], state: Dict[str, Any], data: Dict[str, Any], bots: Dict[str, Any], sizes: Any, i: int, learn: bool = True) -> Dict[str, float]:
@@ -275,15 +293,17 @@ def advance(cfg: Dict[str, Any], state: Dict[str, Any], data: Dict[str, Any], bo
     now, before = data["price"][i], data["price"][i - 1] if i else data["price"][i]
     pays = i > 0 and hour(data["steps"][i]) % 8 == 0
     made: Dict[str, float] = {}
+    moved = {k: [0.0] * count for k in names + ["master"]}  # what each coin made
     for k in names + ["master"]:
         held = state["weights"].get(k)
         gain = -state["due_cost"][k]
         if held:
             for c in range(count):
                 if held[c] and before[c] is not None:
-                    gain += held[c] * (now[c] / before[c] - 1)
+                    moved[k][c] = held[c] * (now[c] / before[c] - 1)
                     if pays:
-                        gain -= held[c] * (data["funding"][i][c] or 0.0) / 100
+                        moved[k][c] -= held[c] * (data["funding"][i][c] or 0.0) / 100
+                    gain += moved[k][c]
         made[k] = gain
         state["pnl_usd"][k] += gain * cfg["capital_usd"]
     if learn:
@@ -306,6 +326,7 @@ def advance(cfg: Dict[str, Any], state: Dict[str, Any], data: Dict[str, Any], bo
         weights = [v * s for v, s in zip(view, sizes[i])]
         previous = state["weights"].get(k) or [0.0] * count
         state["due_cost"][k] = fee * sum(abs(a - b) for a, b in zip(weights, previous))
+        count_trades(state["trades"][k], cfg["symbols"], previous, weights, moved[k], fee, cfg["capital_usd"])
         state["weights"][k] = weights
     state["views"] = views
     state["at_utc"] = lab.iso(data["steps"][i])
@@ -329,6 +350,7 @@ def run(cfg_all: Dict[str, Any], positions: List[Dict[str, Any]], now: float, he
         return [saved], []
     if saved:
         state = json.loads(json.dumps(saved))
+        state.setdefault("trades", new_state(list(cfg["bots"]))["trades"])
         first = max(int(lab.parse_iso(saved["at_utc"])) + STEP, last - MAX_CATCH_UP_STEPS * STEP)
     else:
         state = new_state(list(cfg["bots"]))
@@ -363,6 +385,8 @@ def run(cfg_all: Dict[str, Any], positions: List[Dict[str, Any]], now: float, he
     state["prices"] = dict(zip(cfg["symbols"], data["price"][-1]))
     state["views"] = {k: tidy(v) for k, v in state["views"].items()}
     state["weights"] = {k: tidy(v) for k, v in state["weights"].items()}
+    for book in state["trades"].values():
+        book["open"] = {s: round(v, 4) for s, v in book["open"].items()}
     return [state], rows
 
 

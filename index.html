@@ -161,6 +161,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <div class="tabs" id="tabs" role="group" aria-label="Pages">
       <button type="button" data-view="scouts" aria-pressed="true">Live</button>
       <button type="button" data-view="analysis" aria-pressed="false">Analysis</button>
+      <button type="button" data-view="learner" aria-pressed="false">Learner</button>
       <button type="button" data-view="pro" aria-pressed="false">Pro trader</button>
       <button type="button" data-view="team" aria-pressed="false">Bot team</button>
       <button type="button" data-view="market" aria-pressed="false">Market</button>
@@ -242,6 +243,17 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
       <p class="sub" id="trades-note" style="margin-top:8px"></p><div id="trades" class="tall"></div>
     </section>
     <p class="sub botdata" id="live-note"></p>
+  </div>
+  <div class="view" id="view-learner" hidden>
+    <section class="card botdata" id="learner-wait"><p class="empty">The Learner starts with the next run of the bot.</p></section>
+    <div class="view" id="learner-body" hidden>
+      <section class="card kpis botdata" id="learner-kpis" aria-label="Learner results"></section>
+      <section class="card botdata"><h2>Is the learning right?</h2><p class="sub">Every scout signal gets an expected result before it runs, in percent of the position after costs. If the learning works, the averages rise from top to bottom.</p><div id="learner-bands"></div></section>
+      <section class="card botdata"><h2>Best signals open now</h2><p class="sub">The Learner takes only signals it expects to profit from.</p><div id="learner-open"></div></section>
+      <section class="card botdata"><h2>Latest lesson</h2><p class="sub" id="learner-day-note"></p><div class="charts"><div id="learner-ideas" style="min-width:0"></div><div id="learner-coins" style="min-width:0"></div></div></section>
+      <section class="card botdata"><h2>Backtest: it learned to lose less, not yet to profit</h2><p class="sub">Each day it knew only trades closed before that day. Entries use the next candle's open price. The 2026 sample is too small to prove anything.</p><div id="learner-test"></div></section>
+      <section class="card botdata"><h2>Closed trades</h2><div id="learner-closed" class="tall"></div></section>
+    </div>
   </div>
   <div class="view" id="view-pro" hidden>
     <section class="card botdata" id="pro-wait"><p class="empty">The Pro trader starts with the next run of the bot.</p></section>
@@ -350,7 +362,7 @@ async function load() {
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
     const test = (m, f) => get(f).then(JSON.parse).then(j => { state.tests[m] = j; }).catch(() => {});
-    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json"), test("pro", "pro_backtest_results.json")]);
+    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json"), test("pro", "pro_backtest_results.json"), test("learner", "learner_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
     render(); renderTeam(); renderPro(); renderScouts().catch(e => console.warn(e)); loadHeld();
   } catch (e) {
@@ -573,12 +585,13 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=17"></script>
-<script src="trade-chart.js?v=17"></script>
-<script src="team.js?v=17"></script>
-<script src="live-engine.js?v=17"></script>
-<script src="scouts.js?v=17"></script>
-<script src="pro.js?v=17"></script>
+<script src="market.js?v=18"></script>
+<script src="trade-chart.js?v=18"></script>
+<script src="team.js?v=18"></script>
+<script src="live-engine.js?v=18"></script>
+<script src="scouts.js?v=18"></script>
+<script src="learner.js?v=18"></script>
+<script src="pro.js?v=18"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

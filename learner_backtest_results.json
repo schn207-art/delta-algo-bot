@@ -1,0 +1,130 @@
+{
+ "design": {
+  "days": 457,
+  "all": {
+   "trades": 3332220,
+   "avg": -0.196,
+   "low": -0.199,
+   "high": -0.193,
+   "win_rate": 39.9
+  },
+  "random": {
+   "trades": 438112,
+   "avg": -0.197,
+   "low": -0.201,
+   "high": -0.192,
+   "win_rate": 39.9
+  },
+  "taken": {
+   "trades": 471,
+   "avg": -0.107,
+   "low": -0.292,
+   "high": 0.077,
+   "win_rate": 38.6
+  },
+  "bands": [
+   {
+    "trades": 597240,
+    "avg": -0.358,
+    "low": -0.364,
+    "high": -0.352,
+    "win_rate": 38.2
+   },
+   {
+    "trades": 692047,
+    "avg": -0.204,
+    "low": -0.214,
+    "high": -0.193,
+    "win_rate": 39.5
+   },
+   {
+    "trades": 1821855,
+    "avg": -0.148,
+    "low": -0.153,
+    "high": -0.144,
+    "win_rate": 40.6
+   },
+   {
+    "trades": 220607,
+    "avg": -0.127,
+    "low": -0.149,
+    "high": -0.106,
+    "win_rate": 39.7
+   },
+   {
+    "trades": 471,
+    "avg": -0.107,
+    "low": -0.292,
+    "high": 0.077,
+    "win_rate": 38.6
+   }
+  ]
+ },
+ "unseen": {
+  "days": 362,
+  "all": {
+   "trades": 2418118,
+   "avg": -0.195,
+   "low": -0.199,
+   "high": -0.191,
+   "win_rate": 39.8
+  },
+  "random": {
+   "trades": 314748,
+   "avg": -0.191,
+   "low": -0.196,
+   "high": -0.185,
+   "win_rate": 40.0
+  },
+  "taken": {
+   "trades": 14,
+   "avg": 0.314,
+   "low": -0.564,
+   "high": 1.192,
+   "win_rate": 57.1
+  },
+  "bands": [
+   {
+    "trades": 415013,
+    "avg": -0.36,
+    "low": -0.367,
+    "high": -0.353,
+    "win_rate": 37.1
+   },
+   {
+    "trades": 441643,
+    "avg": -0.227,
+    "low": -0.241,
+    "high": -0.212,
+    "win_rate": 38.3
+   },
+   {
+    "trades": 1380498,
+    "avg": -0.148,
+    "low": -0.153,
+    "high": -0.143,
+    "win_rate": 40.7
+   },
+   {
+    "trades": 180950,
+    "avg": -0.096,
+    "low": -0.124,
+    "high": -0.068,
+    "win_rate": 42.1
+   },
+   {
+    "trades": 14,
+    "avg": 0.314,
+    "low": -0.564,
+    "high": 1.192,
+    "win_rate": 57.1
+   }
+  ]
+ },
+ "easy_fill": {
+  "design_avg": 0.06,
+  "unseen_avg": 0.136,
+  "note": "same method, wrongly assuming a fill at the signal candle close"
+ },
+ "to_utc": "2026-12-29T00:00:00+00:00"
+}

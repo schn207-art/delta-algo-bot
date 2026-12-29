@@ -376,6 +376,7 @@ def main() -> None:
 
     import futures_lab  # imported here because these build on this module
     import hourly_trend
+    import learner
     import news
     import pro_bot
     import scout_lab
@@ -456,10 +457,23 @@ def main() -> None:
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         pro_line = f"PRO_WARN: {type(exc).__name__}: {exc}; the Pro trader will retry next run"
     fear = list(team[0].get("fear", {}).values())[-1:] if team else []
+    learned = scouts[0].get("learner") if scouts else None
     try:
-        scouts, scout_rows, scout_line = scout_lab.run(cfg, scouts, lambda t: {
+        found, scout_rows, scout_line = scout_lab.run(cfg, scouts, lambda t: {
             "news": news.scores(headlines, t), "news_min": cfg["scout"]["news_min"], "fear": fear[0] if fear else None}, Path(cfg["scout"]["folder"]), now)
+        if scout_line:
+            found[0]["learner"] = learned
+            try:
+                scout_line += "\n" + learner.update(cfg["scout"], found[0], learned, scout_rows)
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+                scout_line += f"\nLEARNER_WARN: {type(exc).__name__}: {exc}; these trades were not scored"
         scout_lab.save(scout_rows, Path(cfg["scout"]["folder"]))
+        scouts = found
+        if scout_line:
+            try:
+                scout_line += "\n" + learner.study(cfg["scout"], scouts[0], Path(cfg["scout"]["folder"]))
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+                scout_line += f"\nLEARNER_WARN: {type(exc).__name__}: {exc}; learning will be retried next run"
     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         scout_line = f"SCOUT_WARN: {type(exc).__name__}: {exc}; the scouts will retry next run"
     if scouts:
@@ -477,7 +491,7 @@ def main() -> None:
     closed = sum(r["status"] == "CLOSED" for r in rows)
     summary = f"RUN | {tf} candles={len(todo)} | opened={opened} | closed={closed} | open={len(positions) - len(team) - len(scouts) - len(pro)}"
     append_log(log_path, summary)
-    for line in (scout_line, pro_line):
+    for line in scout_line.split("\n") + [pro_line]:
         if line:
             append_log(log_path, line)
     print(summary)

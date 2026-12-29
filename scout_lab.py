@@ -6,7 +6,7 @@ so that later analysis can ask when an idea works. These trades are expected to 
 
 Short row keys: s strategy, x exit rule, c coin, d side (1 long, -1 short), t entry time, m minutes held,
 e entry price, r exit reason, p PnL % of the position after costs, g PnL % of margin, u PnL in dollars,
-f conditions at entry.
+f conditions at entry, w and k see learner.py.
 """
 import json
 import math
@@ -100,7 +100,7 @@ def close_trade(cfg: Dict[str, Any], trade: Dict[str, Any], candle: Dict[str, An
         return None
     pnl = futures_lab.settle(pos, reason, price, half, fee, funding, at)["pnl_pct"]
     margin = pnl * trade["l"]
-    return {"ts_utc": lab.iso(at), "market": MARKET, "status": "DONE", **{k: trade[k] for k in ("s", "x", "c", "d", "t", "e")}, "m": (at - trade["t"]) // 60,
+    return {"ts_utc": lab.iso(at), "market": MARKET, "status": "DONE", **{k: trade[k] for k in ("s", "x", "c", "d", "t", "e", "w", "k") if k in trade}, "m": (at - trade["t"]) // 60,
             "r": reason, "p": round(pnl, 3), "g": round(margin, 1), "u": round(margin / 100 * cfg["margin_usd"], 2), "f": trade["f"]}
 
 
@@ -113,6 +113,9 @@ def replay(cfg: Dict[str, Any], fee: float, coin: str, bars: List[Dict[str, Any]
             continue
         kept = []
         for trade in trades:
+            if i and bars[i - 1]["time"] < trade["t"] <= candle["time"]:
+                # What waiting for the first price after the signal would have cost, in percent
+                trade["w"] = round(trade["d"] * (float(candle["open"]) / float(bars[i - 1]["close"]) - 1) * 100, 3)
             row = close_trade(cfg, trade, candle, half, fee, funding) if trade["t"] <= candle["time"] else None
             done.append(row) if row else kept.append(trade)
         trades = kept

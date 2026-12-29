@@ -35,6 +35,6 @@ jobs:
         run: |
           git config user.name "paper-lab-bot"
           git config user.email "bot@example.local"
-          git add paper_lab_signals.jsonl paper_lab_positions.json paper_lab.log scout_trades || true
+          git add paper_lab_signals.jsonl paper_lab_positions.json paper_lab.log scout_trades learner_model.json || true
           git pull --rebase --autostash origin HEAD || true
           git diff --staged --quiet || (git commit -m "chore: paper lab tick" && git push)

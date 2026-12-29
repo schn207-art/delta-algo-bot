@@ -335,7 +335,7 @@ for (const b of $("trade-tabs").children) b.onclick = () => {
 /* ---- Keeping it all current ---- */
 function renderLive() {
   const cfg = scoutCfg(), base = scoutState(); if (!cfg || !base) return;
-  fillFilters(); renderKpis(); renderFeed(); drawTab(); renderAnalysis(); drawChart(false).catch(() => {});
+  fillFilters(); renderKpis(); renderFeed(); drawTab(); renderAnalysis(); renderLearner(); drawChart(false).catch(() => {});
   const pending = sc.fresh.length + sc.open.filter(t => t.fresh).length;
   $("live-note").textContent = `Trades appear here seconds after each 5-minute candle closes. The bot on GitHub saves them about once an hour; last save ${time(base.at_utc)}, ${num(pending, 0)} live changes since. Until then small differences are possible, and funding is not yet counted.${base.paused ? " New trades are paused: the data folder is full." : ""}`;
 }

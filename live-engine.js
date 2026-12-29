@@ -75,7 +75,7 @@ const LiveEngine = (() => {
     out.news = hour && score != null && Math.abs(score) >= newsMin ? (score > 0 ? 1 : -1) : 0;
     const dice = await pythonRandom(`${coin}:${last.time}`);
     out.random = dice.random() < 1 / 12 ? [-1, 1][dice.below(2)] : 0;
-    return { out, seen: { atr: atr / close * 100, atrx: atr / avg(tail(ranges, 288)), vol: volume / usual, trend: slope, rsi: Math.round(a1), z, h1: (close / c[n - 13] - 1) * 100, btc1: (b[m - 1] / b[m - 13] - 1) * 100, hour: Math.floor(end / 3600) % 24, news: score } };
+    return { out, seen: { atr: atr / close * 100, atrx: atr / avg(tail(ranges, 288)), vol: volume / usual, trend: slope, rsi: Math.round(a1), z, h1: (close / c[n - 13] - 1) * 100, d1: (close / c[n - 289] - 1) * 100, btc1: (b[m - 1] / b[m - 13] - 1) * 100, hour: Math.floor(end / 3600) % 24, news: score } };
   }
 
   // futures_lab.py find_exit() and settle(); funding is left out, the bot adds it
@@ -91,6 +91,14 @@ const LiveEngine = (() => {
     const out = price * (1 - t.d * half);
     return t.d * (out / t.e - 1) * 100 - fee * (1 + out / t.e);
   }
+  // learner.py features() and score(): the expected result of a trade, in percent after costs
+  function score(cfg, w, r) {
+    const f = r.f, d = r.d, ideas = Object.keys(cfg.strategies), n = ideas.length, s = ideas.indexOf(r.s), clip = (v, m) => Math.max(-m, Math.min(m, v)), atr = Math.max(f.atr, 0.01);
+    const v = [clip(Math.log(atr / 0.2), 2), clip(f.atrx - 1, 1.5), clip(Math.log(f.vol + 0.1), 3) / 2, d * f.trend, clip(d * (f.rsi - 50) / 20, 2), clip(d * f.z / 2, 2), clip(d * f.h1 / (atr * 3.5), 3), clip(d * f.d1 / (atr * 17), 3), clip(d * f.btc1 / 0.5, 3), d];
+    let sum = w[0] + w[11 + Math.floor(Math.floor(r.t / 3600) % 24 / 4)] + w[17 + s * 3 + Object.keys(cfg.exit_rules).indexOf(r.x)] + w[17 + 3 * n + Object.keys(cfg.symbols).indexOf(r.c)];
+    v.forEach((x, i) => { sum += w[1 + i] * x; }); [0, 1, 2, 3, 6, 7, 8].forEach((m, j) => { sum += w[33 + 3 * n + s * 7 + j] * v[m]; });
+    return sum;
+  }
   const seven = v => Number(v.toPrecision(7));
 
   // Handle one coin's closed candles from `first` on; trades open only from `opensFrom` on. Returns { open, done }
@@ -100,9 +108,10 @@ const LiveEngine = (() => {
       const b = bars[i]; if (b.time < first) continue;
       const kept = [];
       for (const t of open) {
+        if (i && bars[i - 1].time < t.t && t.t <= b.time) t.w = Math.round(t.d * (b.open / bars[i - 1].close - 1) * 1e5) / 1e3;
         const hit = t.t <= b.time ? exitOf(t, b) : null; if (!hit) { kept.push(t); continue; }
         const p = settle(t, hit[0], hit[1], half, fee), g = p * t.l, end = b.time + STEP;
-        done.push({ ts_utc: new Date(end * 1000).toISOString(), s: t.s, x: t.x, c: t.c, d: t.d, t: t.t, e: t.e, m: (end - t.t) / 60, r: hit[0], p, g, u: g / 100 * cfg.margin_usd, f: t.f, fresh: true });
+        done.push({ ts_utc: new Date(end * 1000).toISOString(), s: t.s, x: t.x, c: t.c, d: t.d, t: t.t, e: t.e, m: (end - t.t) / 60, r: hit[0], w: t.w, ...(t.k != null && { k: t.k }), p, g, u: g / 100 * cfg.margin_usd, f: t.f, fresh: true });
       }
       open = kept;
       const j = at.get(b.time); if (b.time < opensFrom || i < LOOKBACK || j == null || j < LOOKBACK) continue;
@@ -115,6 +124,6 @@ const LiveEngine = (() => {
     }
     return { open, done };
   }
-  return { STEP, LOOKBACK, replay, signals, pythonRandom };
+  return { STEP, LOOKBACK, replay, signals, score, pythonRandom };
 })();
 if (typeof module !== "undefined") module.exports = LiveEngine;

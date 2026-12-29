@@ -12,9 +12,9 @@
     "bar_utc": "2026-12-29 05:50:00+00:00",
     "bar_key": "5m:2026-12-29 05:50:00+00:00",
     "entry_ts_utc": "2026-12-29T05:55:00+00:00",
-    "bars_held": 4,
-    "last_mark": 913.22645651,
-    "last_pnl_pct": 0.6229
+    "bars_held": 6,
+    "last_mark": 901.55495256,
+    "last_pnl_pct": -0.6631
   },
   {
     "trade_id": "LAB-9B093DA008",
@@ -29,9 +29,9 @@
     "bar_utc": "2026-12-29 05:50:00+00:00",
     "bar_key": "5m:2026-12-29 05:50:00+00:00",
     "entry_ts_utc": "2026-12-29T05:55:00+00:00",
-    "bars_held": 4,
-    "last_mark": 913.22645651,
-    "last_pnl_pct": 0.6229
+    "bars_held": 6,
+    "last_mark": 901.55495256,
+    "last_pnl_pct": -0.6631
   },
   {
     "trade_id": "LAB-AC41422201",
@@ -46,9 +46,9 @@
     "bar_utc": "2026-12-29 05:50:00+00:00",
     "bar_key": "5m:2026-12-29 05:50:00+00:00",
     "entry_ts_utc": "2026-12-29T05:55:00+00:00",
-    "bars_held": 4,
-    "last_mark": 913.22645651,
-    "last_pnl_pct": 0.6229
+    "bars_held": 6,
+    "last_mark": 901.55495256,
+    "last_pnl_pct": -0.6631
   },
   {
     "trade_id": "LAB-2AA9D1FDDD",
@@ -63,9 +63,9 @@
     "bar_utc": "2026-12-29 05:50:00+00:00",
     "bar_key": "5m:2026-12-29 05:50:00+00:00",
     "entry_ts_utc": "2026-12-29T05:55:00+00:00",
-    "bars_held": 4,
-    "last_mark": 913.22645651,
-    "last_pnl_pct": 0.6229
+    "bars_held": 6,
+    "last_mark": 901.55495256,
+    "last_pnl_pct": -0.6631
   },
   {
     "trade_id": "LAB-9FEF1353B1",
@@ -80,9 +80,9 @@
     "bar_utc": "2026-12-29 05:50:00+00:00",
     "bar_key": "5m:2026-12-29 05:50:00+00:00",
     "entry_ts_utc": "2026-12-29T05:55:00+00:00",
-    "bars_held": 4,
-    "last_mark": 913.22645651,
-    "last_pnl_pct": 0.6229
+    "bars_held": 6,
+    "last_mark": 901.55495256,
+    "last_pnl_pct": -0.6631
   },
   {
     "trade_id": "LAB-8C3AE589CF",
@@ -97,8 +97,8 @@
     "bar_utc": "2026-12-29 05:50:00+00:00",
     "bar_key": "5m:2026-12-29 05:50:00+00:00",
     "entry_ts_utc": "2026-12-29T05:55:00+00:00",
-    "bars_held": 4,
-    "last_mark": 913.22645651,
-    "last_pnl_pct": 0.6229
+    "bars_held": 6,
+    "last_mark": 901.55495256,
+    "last_pnl_pct": -0.6631
   }
 ]

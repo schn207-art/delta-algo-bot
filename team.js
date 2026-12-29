@@ -1,15 +1,53 @@
 "use strict";
 // The Bot team page: specialist bots and the Master bot that combines them
-// The Master's PnL at the live price: saved PnL plus the move since its last decision
+const TEAM_STEP = 4 * 3600;
+const teamCells = { bots: [], coins: [] };
+let teamCurve = { key: "", points: [] };
+
+// A bot's PnL now: saved PnL, the move since its last decision, and that decision's trading cost
+function teamPnl(k) {
+  const now = teamState(), { symbols, capital_usd: cap } = state.cfg.team, w = now.weights[k] || [];
+  let sum = now.pnl_usd[k] - (now.due_cost?.[k] || 0) * cap;
+  for (let i = 0; i < symbols.length; i++) if (w[i]) { const p = sc.quotes[symbols[i]]?.last; if (!isNum(p)) return null; sum += w[i] * cap * (p / now.prices[symbols[i]] - 1); }
+  return sum;
+}
 function teamLive() {
-  const now = teamState(), box = $("team-pnl"); if (!now || !box) return;
-  const cap = state.cfg.team.capital_usd, coins = state.cfg.team.symbols;
-  if (!coins.every(c => isNum(sc.quotes[c]?.last))) return;
-  const v = now.pnl_usd.master + coins.reduce((a, c, i) => a + now.weights.master[i] * cap * (sc.quotes[c].last / now.prices[c] - 1), 0);
-  box.textContent = usd(v); box.className = tone(v);
+  const now = teamState(); if (!now || !$("team-tiles").children.length) return;
+  const cap = state.cfg.team.capital_usd, master = teamPnl("master"), saved = Date.parse(now.at_utc) / 1000, left = saved + TEAM_STEP - nowSec();
+  const put = (node, v, text = usd(v)) => { node.textContent = isNum(v) ? text : "–"; node.className = tone(v); };
+  put($("team-worth"), 0, isNum(master) ? "$" + num(cap + master) : "–"); put($("team-pnl"), master);
+  const since = isNum(master) ? master - now.pnl_usd.master : null; put($("team-since"), since);
+  $("team-next").textContent = left > 0 ? `${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, "0")}:${String(Math.floor(left % 60)).padStart(2, "0")}` : "Due now";
+  $("team-next-note").textContent = left > 0 ? "at " + hhmm(saved + TEAM_STEP) + ", shown after the bot's next run" : "arrives with the bot's next run, usually within an hour";
+  for (const r of teamCells.bots) put(r.pnl, teamPnl(r.k));
+  for (const r of teamCells.coins) {
+    const p = sc.quotes[r.s]?.last; if (!isNum(p)) continue;
+    const move = p / now.prices[r.s] - 1; r.price.textContent = scoutPrice(p); put(r.move, Math.sign(r.w) * move * 100, signed(move * 100)); put(r.pnl, r.w * cap * move);
+  }
+}
+// The Master's PnL between decisions, rebuilt from its saved positions and price candles
+async function loadTeamCurve() {
+  const now = teamState(); if (!now || live.view !== "team") return;
+  const start = Date.parse(now.started_utc), byStep = new Map(state.rows.filter(r => r.market === "team" && r.t >= start && r.holdings).map(r => [r.t / 1000, r])), steps = [...byStep.values()].sort((a, b) => a.t - b.t);
+  if (!steps.length) return;
+  const age = (Date.now() - start) / 864e5, [name, size] = age < 4 ? ["5m", 300] : age < 14 ? ["15m", 900] : ["1h", 3600], from = Math.max(start / 1000, nowSec() - 1800 * size), coins = [...new Set(steps.flatMap(r => Object.keys(r.holdings)))], closes = {};
+  await pool(coins, 6, async c => { closes[c] = new Map((await delta(`history/candles?resolution=${name}&symbol=${c}&start=${Math.floor(from - 2 * TEAM_STEP)}&end=${Math.floor(nowSec())}`)).map(b => [b.time + size, +b.close])); });
+  // The last known price at a time, for hours without trades
+  const at = (c, t) => { for (let k = 0; k < 48; k++) { const p = closes[c].get(t - k * size); if (p) return p; } return null; }, points = [], cap = state.cfg.team.capital_usd;
+  steps.forEach((r, i) => {
+    const t0 = r.t / 1000, end = Math.min(steps[i + 1] ? steps[i + 1].t / 1000 : Infinity, nowSec() - 1), held = Object.entries(r.holdings).map(([c, w]) => [c, w, at(c, t0)]);
+    if (end < from) return;
+    for (let t = t0; t < end; t += size) points.push({ x: t * 1000, y: r.pnl_usd.master - (t > t0 && !steps[i + 1] ? now.due_cost.master * cap : 0) + held.reduce((a, [c, w, p]) => { const q = at(c, t); return p && q ? a + w * cap * (q / p - 1) : a; }, 0) });
+  });
+  teamCurve = { key: now.at_utc, points }; drawTeamCurve();
+}
+function drawTeamCurve() {
+  const now = teamPnl("master"), points = [...teamCurve.points]; if (isNum(now) && points.length) points.push({ x: Date.now(), y: now });
+  const card = lineChart("Master paper PnL", "US dollars since the start, up to now", points, usd), old = $("team-charts").firstElementChild;
+  if (old) old.replaceWith(card); else $("team-charts").append(card);
+  card.draw?.();
 }
 const teamState = () => state.positions.find(p => p.market === "team");
-const direction = v => v > 0.02 ? "Long" : v < -0.02 ? "Short" : "Out";
 const perYear = s => s ? signed(s.per_year_pct) : "–";
 const inTest = s => !s ? "–" : s.low > 0 ? "Profitable in test" : s.high < 0 ? "Losing" : "Not proven";
 
@@ -21,31 +59,32 @@ function until(t) {
 function renderTeam() {
   const cfg = state.cfg.team, now = teamState(), tests = state.tests.team?.bots || {};
   if (!cfg || !now) { $("team-now").replaceChildren(el("p", { class: "empty" }, "The bot team starts with the next run of the bot.")); return; }
-  const cap = cfg.capital_usd, master = now.weights.master, long = master.filter(w => w > 0).reduce((a, b) => a + b, 0), short = -master.filter(w => w < 0).reduce((a, b) => a + b, 0);
-  const net = long - short, next = [...cfg.events, ...(now.week || [])].map(e => ({ ...e, t: Date.parse(e.at_utc) })).filter(e => e.t > Date.now()).sort((a, b) => a.t - b.t)[0];
+  const cap = cfg.capital_usd, master = now.weights.master, long = master.filter(w => w > 0).reduce((a, b) => a + b, 0), shorts = -master.filter(w => w < 0).reduce((a, b) => a + b, 0);
+  const net = long - shorts, next = [...cfg.events, ...(now.week || [])].map(e => ({ ...e, t: Date.parse(e.at_utc) })).filter(e => e.t > Date.now()).sort((a, b) => a.t - b.t)[0];
   const mood = Object.entries(now.fear || {}).at(-1)?.[1], moodName = mood <= 25 ? "extreme fear" : mood < 45 ? "fear" : mood <= 55 ? "neutral" : mood < 75 ? "greed" : "extreme greed";
   const muted = Object.entries(now.trust).filter(([, v]) => !v).map(([k]) => cfg.bots[k]);
   $("team-now").replaceChildren(el("div", {}, el("p", { class: "sub" }, "Master bot, decision of " + time(now.at_utc) + ". It decides again every 4 hours."),
-    el("p", { class: "verdict" }, long + short < 0.01 ? "Staying out" : `${net > 0.2 * (long + short) ? "Leaning long" : net < -0.2 * (long + short) ? "Leaning short" : "Balanced"}: $${num(long * cap, 0)} long, $${num(short * cap, 0)} short`),
+    el("p", { class: "verdict" }, long + shorts < 0.01 ? "Staying out" : `${net > 0.2 * (long + shorts) ? "Leaning long" : net < -0.2 * (long + shorts) ? "Leaning short" : "Balanced"}: $${num(long * cap, 0)} long, $${num(shorts * cap, 0)} short`),
     el("p", { class: "sub" }, `On $${num(cap, 0)} of paper capital.` + (isNum(mood) ? ` Fear & Greed index: ${mood} of 100, ${moodName}.` : "") + (muted.length ? " Muted for losing: " + muted.join(", ") + "." : ""))));
-  const tile = (l, v, s) => el("div", {}, el("span", { class: "sub" }, l), el("b", {}, v), el("span", { class: "sub" }, s));
-  const t = tests.master, best = Object.entries(now.trust).sort((a, b) => b[1] - a[1])[0];
   $("team-tiles").replaceChildren(
-    tile("Master PnL, live", el("span", { id: "team-pnl" }, usd(now.pnl_usd.master)), "paper, since " + time(now.started_utc)),
-    tile("Test, 2026", perYear(t?.unseen), t ? "per year; 2024–25: " + perYear(t.design) : "no test yet"),
-    tile("Most trusted bot", cfg.bots[best[0]], "trust " + pct(best[1] * 100, 0)),
-    tile("Next big event", next ? until(next.t) : "–", next ? next.name + ", " + time(next.t) : "none scheduled"));
+    kpi("Account value", el("span", { id: "team-worth" }, "–"), "started with $" + num(cap, 0)),
+    kpi("Master PnL", el("span", { id: "team-pnl" }, "–"), "since " + time(now.started_utc)),
+    kpi("Since last decision", el("span", { id: "team-since" }, "–"), "made at " + hhmm(Date.parse(now.at_utc) / 1000)),
+    kpi("Next decision", el("span", { id: "team-next" }, "–"), el("span", { id: "team-next-note" }, "")),
+    kpi("Next big event", next ? until(next.t) : "–", next ? next.name + ", " + time(next.t) : "none scheduled"));
+  teamCells.bots = []; teamCells.coins = [];
+  const slot = (list, base, k) => { let r = list.find(x => x.key === base.key); if (!r) list.push(r = { ...base }); return r[k] = el("span", {}, "–"); };
   const rows = Object.keys(cfg.bots).map(k => ({ k, w: now.weights[k] || [], test: tests[k] }));
   const lean = w => { const l = w.filter(x => x > 0).length, s = w.filter(x => x < 0).length; return l + s ? `${l} long, ${s} short` : "Out"; };
-  $("team-bots").replaceChildren(table([["Bot", r => cfg.bots[r.k]], ["Trust", r => r.k === "random" ? "Not used" : now.trust[r.k] ? pct(now.trust[r.k] * 100, 0) : "Muted", 1], ["Coins now", r => lean(r.w), 1],
-    ["Paper PnL", r => usd(now.pnl_usd[r.k]), 1], ["Test 2024–25, per year", r => r.k === "news" ? "No past data" : perYear(r.test?.design), 1], ["Test 2026, per year", r => r.k === "news" ? "No past data" : perYear(r.test?.unseen), 1],
-    ["Likely range, 2026", r => r.test && r.k !== "news" ? signed(r.test.unseen.low) + " to " + signed(r.test.unseen.high) : "–", 1], ["Worst drop, 2026", r => r.test && r.k !== "news" ? pct(r.test.unseen.worst_drop_pct, 0) : "–", 1], ["Test verdict, 2026", r => r.k === "news" ? "Untested" : inTest(r.test?.unseen)]], rows, "No bots configured"));
+  $("team-bots").replaceChildren(table([["Bot", r => r.k === "master" ? el("b", {}, "Master (all together)") : cfg.bots[r.k]], ["Trust", r => r.k === "master" ? "–" : r.k === "random" ? "Not used" : now.trust[r.k] ? pct(now.trust[r.k] * 100, 0) : "Muted", 1], ["Coins now", r => lean(r.w), 1],
+    ["PnL now", r => slot(teamCells.bots, { key: r.k, k: r.k }, "pnl"), 1], ["Test 2024–25, per year", r => r.k === "news" ? "No past data" : perYear(r.test?.design), 1], ["Test 2026, per year", r => r.k === "news" ? "No past data" : perYear(r.test?.unseen), 1],
+    ["Likely range, 2026", r => r.test && r.k !== "news" ? signed(r.test.unseen.low) + " to " + signed(r.test.unseen.high) : "–", 1], ["Worst drop, 2026", r => r.test && r.k !== "news" ? pct(r.test.unseen.worst_drop_pct, 0) : "–", 1], ["Test verdict, 2026", r => r.k === "news" ? "Untested" : inTest(r.test?.unseen)]], [{ k: "master", w: master, test: tests.master }, ...rows], "No bots configured"));
   $("team-note").textContent = "Position sizes are smaller for coins that move more. The last column shows the bots that agree with the Master on that coin.";
   const held = cfg.symbols.map((s, i) => ({ s, i, w: master[i] })).filter(r => Math.abs(r.w) * cap >= 1).sort((a, b) => Math.abs(b.w) - Math.abs(a.w));
   const agree = r => Object.keys(now.trust).filter(k => now.trust[k] && Math.sign(now.views[k]?.[r.i] || 0) === Math.sign(r.w) && Math.abs(now.views[k][r.i]) > 0.02).map(k => cfg.bots[k]).join(", ") || "–";
-  $("team-open").replaceChildren(table([["Coin", r => r.s], ["Side", r => direction(Math.sign(r.w))], ["Size (USD)", r => "$" + num(Math.abs(r.w) * cap, 0), 1], ["Price at decision", r => num(now.prices[r.s], now.prices[r.s] < 10 ? 4 : 2), 1], ["Bots that agree", agree]], held, "The Master holds nothing right now."));
-  const live = state.rows.filter(r => r.market === "team" && isNum(r.pnl_usd?.master) && r.t >= Date.parse(now.started_utc)).map(r => ({ x: r.t, y: r.pnl_usd.master }));
+  $("team-open").replaceChildren(table([["Coin", r => short(r.s)], ["Side", r => sideTag({ d: r.w })], ["Size (USD)", r => "$" + num(Math.abs(r.w) * cap, 0), 1], ["Price at decision", r => scoutPrice(now.prices[r.s]), 1], ...[["Price now", "price"], ["Move", "move"], ["PnL (USD)", "pnl"]].map(([name, k]) => [name, r => slot(teamCells.coins, { key: r.s, s: r.s, w: r.w }, k), 1]), ["Bots that agree", agree]], held, "The Master holds nothing right now."));
   const curve = (state.tests.team?.master_curve_pct || []).map(([d, y]) => ({ x: d * 1000, y, l: new Date(d * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) }));
-  const cards = [lineChart("Master paper PnL", "US dollars since the start, after fees and funding", live, usd), lineChart("Master in the backtest", "Percent of capital. The bots were designed on 2024–25; 2026 is new to them", curve, signed)];
-  $("team-charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw()); teamLive();
+  const test = lineChart("Master in the backtest", "Percent of capital. The bots were designed on 2024–25; 2026 is new to them", curve, signed);
+  $("team-charts").replaceChildren(el("div"), test); drawTeamCurve(); test.draw?.(); teamLive();
+  loadTeamCurve().catch(e => console.warn(e));
 }

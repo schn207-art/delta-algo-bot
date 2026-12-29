@@ -2,7 +2,7 @@ name: Fast Paper Lab
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,22,37,52 * * * *"  # GitHub is busiest at :00, :15, :30 and :45
   workflow_dispatch:
 
 permissions:

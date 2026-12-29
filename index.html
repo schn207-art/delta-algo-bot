@@ -218,7 +218,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
   </div>
   <div class="view" id="view-team" hidden>
     <section class="card latest botdata" id="team-now"></section>
-    <section class="card tiles botdata" id="team-tiles" aria-label="Bot team results"></section>
+    <section class="card kpis botdata" id="team-tiles" aria-label="Bot team results"></section>
     <section class="card botdata"><h2>The bots</h2><p class="sub">Each bot trades all coins on its own idea. The Master starts by trusting every bot equally, then slowly shifts trust with their results after costs. Trust 100% is an equal share; a muted bot has no say.</p><div id="team-bots"></div></section>
     <section class="card botdata"><h2>Master positions</h2><p class="sub" id="team-note"></p><div id="team-open"></div></section>
     <section class="charts botdata" id="team-charts"></section>
@@ -349,10 +349,17 @@ const gainAt = (r, m) => isFut(marketOf(r)) ? (r.side === "SHORT" ? -1 : 1) * (m
 const usd = v => isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + num(Math.abs(v)) : "–";
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 
+// The newest file comes from GitHub. If GitHub refuses (too many requests), the copy published with this page is used
 async function get(name) {
-  const r = await fetch(BASE + name + "?t=" + Date.now(), { cache: "no-store" });
+  let r = await fetch(BASE + name + "?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
+  if (!r?.ok) r = await fetch(name + "?t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error(name + " returned " + r.status);
   return r.text();
+}
+// Backtest results only change with a new version of this page, so each is loaded once
+async function loadTest(market, file) {
+  if (state.tests[market]) return;
+  const r = await fetch(file); if (r.ok) state.tests[market] = await r.json();
 }
 async function load() {
   $("app").classList.add("loading"); $("refresh").disabled = true;
@@ -361,7 +368,7 @@ async function load() {
     state.rows = sig.split("\n").flatMap(l => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } })
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
-    const test = (m, f) => get(f).then(JSON.parse).then(j => { state.tests[m] = j; }).catch(() => {});
+    const test = (m, f) => loadTest(m, f).catch(() => {});
     await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json"), test("pro", "pro_backtest_results.json"), test("learner", "learner_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
     render(); renderTeam(); renderPro(); renderScouts().catch(e => console.warn(e)); loadHeld();
@@ -585,13 +592,13 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=18"></script>
-<script src="trade-chart.js?v=18"></script>
-<script src="team.js?v=18"></script>
-<script src="live-engine.js?v=18"></script>
-<script src="scouts.js?v=18"></script>
-<script src="learner.js?v=18"></script>
-<script src="pro.js?v=18"></script>
+<script src="market.js?v=19"></script>
+<script src="trade-chart.js?v=19"></script>
+<script src="team.js?v=19"></script>
+<script src="live-engine.js?v=19"></script>
+<script src="scouts.js?v=19"></script>
+<script src="learner.js?v=19"></script>
+<script src="pro.js?v=19"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

@@ -277,7 +277,7 @@ for (const b of $("tabs").children) b.onclick = () => {
   $("quote").hidden = !["market", "options"].includes(live.view); scrollTo(0, 0);
   if (live.view === "scouts") drawChart(!sc.shown).catch(() => {});
   if (live.view === "analysis") renderAnalysis();
-  if (live.view === "team") teamLive();
+  if (live.view === "team") { teamLive(); loadTeamCurve().catch(e => console.warn(e)); }
   if (["bot", "team", "pro"].includes(live.view)) document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card").forEach(c => c.draw && c.draw());
   else pollMarket(true);
 };

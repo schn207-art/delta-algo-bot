@@ -301,3 +301,6 @@
 2026-12-29T11:16:27.431263+00:00 | EXIT | trade_id=LAB-E6823F1EFD | breakout/standard | TIME_STOP | pnl_pct=+29.94% | at=2026-12-29T11:15:00+00:00
 2026-12-29T11:16:27.432288+00:00 | RUN | 5m candles=1 | opened=0 | closed=2 | open=20
 2026-12-29T11:16:27.432312+00:00 | SCOUTS | opened=21 | closed=0 | open=174
+2026-12-29T11:30:27.110379+00:00 | EXIT | trade_id=LAB-C43726C9F7 | rsi_reversal/fut_large | SL | pnl_pct=-1.63% | at=2026-12-29T11:25:00+00:00
+2026-12-29T11:30:27.111727+00:00 | RUN | 5m candles=3 | opened=0 | closed=1 | open=19
+2026-12-29T11:30:27.111753+00:00 | SCOUTS | opened=45 | closed=18 | open=201

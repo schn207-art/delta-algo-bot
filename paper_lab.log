@@ -372,3 +372,7 @@
 2026-12-29T22:57:49.745905+00:00 | RUN | 5m candles=7 | opened=0 | closed=0 | open=11
 2026-12-29T22:57:49.745939+00:00 | SCOUTS | opened=138 | closed=136 | open=971
 2026-12-29T22:57:49.745956+00:00 | LEARNER | taken=0 | open=0 | learned to 2026-12-28
+2026-12-29T23:40:06.346438+00:00 | RUN | 5m candles=9 | opened=0 | closed=0 | open=11
+2026-12-29T23:40:06.346464+00:00 | SCOUTS | opened=86 | closed=63 | open=994
+2026-12-29T23:40:06.346476+00:00 | LEARNER | taken=0 | open=0 | learned to 2026-12-28
+2026-12-29T23:40:06.346488+00:00 | PRO | opened=0 | closed=0 | open=1 | worth=$9997.85

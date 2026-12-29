@@ -304,3 +304,9 @@
 2026-12-29T11:30:27.110379+00:00 | EXIT | trade_id=LAB-C43726C9F7 | rsi_reversal/fut_large | SL | pnl_pct=-1.63% | at=2026-12-29T11:25:00+00:00
 2026-12-29T11:30:27.111727+00:00 | RUN | 5m candles=3 | opened=0 | closed=1 | open=19
 2026-12-29T11:30:27.111753+00:00 | SCOUTS | opened=45 | closed=18 | open=201
+2026-12-29T12:20:37.198589+00:00 | EXIT | trade_id=LAB-7FAAB738D5 | breakout/near | SL | pnl_pct=-16.45% | at=2026-12-29T11:45:00+00:00
+2026-12-29T12:20:37.198809+00:00 | ENTRY | trade_id=LAB-94AAF3946A | random/trail | BTCUSD | at=2026-12-29T12:00:00+00:00
+2026-12-29T12:20:37.198892+00:00 | ENTRY | trade_id=LAB-D1ECB7643C | random/trail | ETHUSD | at=2026-12-29T12:00:00+00:00
+2026-12-29T12:20:37.199062+00:00 | EXIT | trade_id=LAB-2658920239 | breakout/long | TIME_STOP | pnl_pct=+18.35% | at=2026-12-29T12:15:00+00:00
+2026-12-29T12:20:37.200495+00:00 | RUN | 5m candles=10 | opened=2 | closed=2 | open=19
+2026-12-29T12:20:37.200519+00:00 | SCOUTS | opened=147 | closed=51 | open=297

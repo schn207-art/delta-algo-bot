@@ -189,3 +189,4 @@
 2026-12-29T05:55:39.128883+00:00 | ENTRY | trade_id=LAB-9FEF1353B1 | breakout/near | P-BTC-49200-311226 | at=2026-12-29T05:55:00+00:00
 2026-12-29T05:55:39.128930+00:00 | ENTRY | trade_id=LAB-8C3AE589CF | breakout/long | P-BTC-49200-311226 | at=2026-12-29T05:55:00+00:00
 2026-12-29T05:55:39.129249+00:00 | RUN | 5m candles=13 | opened=6 | closed=0 | open=6
+2026-12-29T06:18:28.714970+00:00 | RUN | 5m candles=4 | opened=0 | closed=0 | open=6

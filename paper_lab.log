@@ -322,3 +322,7 @@
 2026-12-29T14:28:11.163148+00:00 | RUN | 5m candles=11 | opened=0 | closed=1 | open=17
 2026-12-29T14:28:11.163185+00:00 | SCOUTS | opened=244 | closed=125 | open=600
 2026-12-29T14:28:11.163197+00:00 | PRO | opened=0 | closed=0 | open=0 | worth=$10000.00
+2026-12-29T14:52:27.707714+00:00 | EXIT | trade_id=LAB-3006B35EDC | breakout/m30 | SL | pnl_pct=-0.52% | at=2026-12-29T14:35:00+00:00
+2026-12-29T14:52:27.710075+00:00 | RUN | 5m candles=5 | opened=0 | closed=1 | open=16
+2026-12-29T14:52:27.710110+00:00 | SCOUTS | opened=338 | closed=296 | open=642
+2026-12-29T14:52:27.710135+00:00 | LEARNER | taken=0 | open=0 | learned to 2026-12-28

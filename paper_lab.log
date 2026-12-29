@@ -318,3 +318,7 @@
 2026-12-29T13:17:34.881012+00:00 | PRO | opened=0 | closed=0 | open=0 | worth=$10000.00
 2026-12-29T13:33:21.659711+00:00 | RUN | 5m candles=3 | opened=0 | closed=0 | open=18
 2026-12-29T13:33:21.659746+00:00 | SCOUTS | opened=33 | closed=2 | open=481
+2026-12-29T14:28:11.161586+00:00 | EXIT | trade_id=LAB-87547ED702 | breakout/m30 | TP | pnl_pct=+0.48% | at=2026-12-29T13:45:00+00:00
+2026-12-29T14:28:11.163148+00:00 | RUN | 5m candles=11 | opened=0 | closed=1 | open=17
+2026-12-29T14:28:11.163185+00:00 | SCOUTS | opened=244 | closed=125 | open=600
+2026-12-29T14:28:11.163197+00:00 | PRO | opened=0 | closed=0 | open=0 | worth=$10000.00

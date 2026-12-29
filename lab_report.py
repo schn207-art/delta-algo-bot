@@ -40,9 +40,9 @@ def main() -> None:
 
     everything = load_jsonl_rows(signals_path)
     all_positions = load_json_safe(positions_path, [])
-    for market in ("options", "futures"):
+    for market in ("options", "futures", "hourly"):
         # Candle rows carry the decisions for both markets
-        rows = [r for r in everything if (r.get("market") or "options") == market or "decisions" in r]
+        rows = [r for r in everything if (r.get("market") or "options") == market or (market == "futures" and "futures_decisions" in r)]
         report(market, signals_path, rows, [p for p in all_positions if (p.get("market") or "options") == market])
 
 
@@ -71,7 +71,7 @@ def report(market: str, signals_path: Path, rows: List[Dict[str, Any]], open_pos
     rejects = Counter(
         reason
         for r in rows
-        for text in [r.get("reject_reason") or "", *(r.get("decisions" if market == "options" else "futures_decisions") or {}).values()]
+        for text in [r.get("reject_reason") or "", *(r.get("futures_decisions" if market == "futures" else "decisions") or {}).values()]
         for reason in str(text).split("|")
         if reason and not reason.startswith("BUY_") and reason not in ("LONG", "SHORT")
     )

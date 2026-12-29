@@ -370,7 +370,8 @@ def main() -> None:
     if bool(cfg.get("live_orders_enabled", False)):
         raise SystemExit("SAFETY LOCK: live_orders_enabled must remain false in Fast Paper Lab.")
 
-    import futures_lab  # imported here because it builds on this module
+    import futures_lab  # imported here because these build on this module
+    import hourly_trend
 
     storage = cfg["storage"]
     signals_path = Path(storage["signals_file"])
@@ -399,8 +400,9 @@ def main() -> None:
         def pick(direction: str, spot: float, at: float) -> Dict[str, Any]:
             return pick_option(tickers, direction, spot, cfg["option_selection"], at)
 
-        options = [p for p in positions if not futures_lab.is_futures(p)]
+        options = [p for p in positions if p.get("market", "options") == "options"]
         futures = [p for p in positions if futures_lab.is_futures(p)]
+        hourly = [p for p in positions if p.get("market") == hourly_trend.MARKET]
         options, rows = process_bars(cfg, closed_bars, todo, options, pick, make_price_lookup(now))
 
         symbol = cfg["futures"]["symbol"]
@@ -413,8 +415,9 @@ def main() -> None:
         for row in rows:
             if row["status"] == "IDLE":
                 row["futures_decisions"] = decisions[row["bar_key"]]
-        rows = sorted(rows + future_rows, key=lambda r: parse_iso(r["ts_utc"]))
-        positions = options + futures
+        hourly, hourly_rows = hourly_trend.run(cfg, signals_path, hourly, (ask - bid) / ask * 100.0, now)
+        rows = sorted(rows + future_rows + hourly_rows, key=lambda r: parse_iso(r["ts_utc"]))
+        positions = options + futures + hourly
     except (OSError, ValueError, KeyError, TypeError) as exc:
         append_log(log_path, f"FETCH_WARN: {type(exc).__name__}: {exc}; these candles will be retried next run")
         return

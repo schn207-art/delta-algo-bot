@@ -1,0 +1,56 @@
+{
+  "generated_utc": "2026-12-29T06:53:30.372678+00:00",
+  "from_utc": "2024-03-01T00:00:00+00:00",
+  "to_utc": "2026-12-29T05:53:15.169115+00:00",
+  "timeframe": "1h",
+  "days": 1033,
+  "spread_pct": 0.004,
+  "taker_fee_pct": 0.05,
+  "gst_pct": 18,
+  "exit_rules": {
+    "trail": {
+      "ema_trend": {
+        "trades": 129,
+        "win_rate": 35.7,
+        "avg_pnl": 0.75,
+        "low": -0.3,
+        "high": 1.79,
+        "first_half_avg": 0.71,
+        "second_half_avg": 0.78,
+        "exits": {
+          "TP": 0,
+          "SL": 53,
+          "TIME_STOP": 10
+        }
+      },
+      "random": {
+        "trades": 153,
+        "win_rate": 30.1,
+        "avg_pnl": -0.08,
+        "low": -0.98,
+        "high": 0.81,
+        "first_half_avg": -0.59,
+        "second_half_avg": 0.37,
+        "exits": {
+          "TP": 0,
+          "SL": 74,
+          "TIME_STOP": 8
+        }
+      },
+      "all": {
+        "trades": 129,
+        "win_rate": 35.7,
+        "avg_pnl": 0.75,
+        "low": -0.3,
+        "high": 1.79,
+        "first_half_avg": 0.71,
+        "second_half_avg": 0.78,
+        "exits": {
+          "TP": 0,
+          "SL": 53,
+          "TIME_STOP": 10
+        }
+      }
+    }
+  }
+}

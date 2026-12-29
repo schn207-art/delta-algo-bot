@@ -38,6 +38,15 @@
       "fut_large": {"name": "Large move: TP 3%, SL 1.5%, 24 hours", "tp_pct": 3.0, "sl_pct": -1.5, "max_hold_bars": 288}
     }
   },
+  "hourly": {
+    "strategies": {
+      "ema_trend": "EMA trend 24/96",
+      "random": "Random (baseline)"
+    },
+    "exit_rules": {
+      "trail": {"name": "Trailing stop: starts 4 ATR away, trails 8 ATR, 20 days at most", "stop_atr": 4, "trail_atr": 8, "max_hold_bars": 480}
+    }
+  },
   "risk": {
     "max_open_per_strategy": 1,
     "risk_per_trade_pct": 1.0

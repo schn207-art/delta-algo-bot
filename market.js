@@ -58,11 +58,12 @@ const RULES = {
   ema_cross: { text: "The bot {up} when the fast line crosses above the slow line and {down} when it crosses below.", lines: [["Fast EMA (9)", "--series", b => ind.ema(b, 9)], ["Slow EMA (21)", "--s2", b => ind.ema(b, 21)]] },
   breakout: { text: "The bot {up} when a candle closes above the upper line and {down} when it closes below the lower line.", lines: [["20-candle high", "--series", b => ind.high(b, 20)], ["20-candle low", "--s2", b => ind.low(b, 20)]] },
   rsi_reversal: { text: "The bot {up} when RSI climbs back above 30 and {down} when it falls back below 70.", lines: [["RSI (14)", "--series", b => ind.rsi(b, 14), 1]] },
+  ema_trend: { text: "The bot {up} when the fast line crosses above the slow line and {down} when it crosses below. The stop then follows the price.", lines: [["Fast EMA (24)", "--series", b => ind.ema(b, 24)], ["Slow EMA (96)", "--s2", b => ind.ema(b, 96)]] },
   random: { text: "The bot {up} or {down} by coin flip. It has no indicator; real strategies must beat it.", lines: [] },
 };
 let overlays = [];
 function buildOverlays() {
-  const fut = state.market === "futures";
+  const fut = isFut(state.market);
   overlays.forEach(o => chart.removeSeries(o.series));
   overlays = (RULES[live.rule] || RULES.random).lines.map(([name, color, calc, pane]) => {
     const series = chart.addSeries(LC.LineSeries, { color: css(color), lineWidth: 2, lastValueVisible: !!pane, priceLineVisible: false, crosshairMarkerVisible: false,
@@ -74,7 +75,7 @@ function buildOverlays() {
     return { name, color, calc, series };
   });
   $("rule-note").replaceChildren(...overlays.map(o => { const k = el("span", { class: "key" }); k.style.borderTopColor = `var(${o.color})`; return el("span", { class: "keyname" }, k, o.name); }),
-    (RULES[live.rule]?.text || "").replace("{up}", fut ? "goes long" : "buys a call").replace("{down}", fut ? "goes short" : "buys a put") + (live.tf === "5m" || live.rule === "random" ? "" : " The bot itself uses 5m candles, so lines on this chart differ from what it sees."), fut ? " Blue arrows open a paper trade (L long, S short), grey arrows close it." : " Up arrows are paper buys (C call, P put), down arrows are sells.");
+    (RULES[live.rule]?.text || "").replace("{up}", fut ? "goes long" : "buys a call").replace("{down}", fut ? "goes short" : "buys a put") + (live.tf === tfOf(state.market) || live.rule === "random" ? "" : ` The bot itself uses ${tfOf(state.market)} candles here, so lines on this chart differ from what it sees.`), fut ? " Blue arrows open a paper trade (L long, S short), grey arrows close it." : " Up arrows are paper buys (C call, P put), down arrows are sells.");
   fillOverlays();
 }
 function fillOverlays() {
@@ -148,7 +149,7 @@ function drawMarkers() {
     const id = [r.status, stratOf(r), r.t, r.side].join();
     if (seen.has(id)) continue;
     seen.add(id);
-    if (marketOf(r) === "futures") {
+    if (isFut(marketOf(r))) {
       const open = r.status === "OPEN", up = open === (r.side === "LONG"); // opening a long and closing a short are both buys
       add(r.t, { position: up ? "belowBar" : "aboveBar", shape: up ? "arrowUp" : "arrowDown", color: css(open ? "--series" : "--ink2"), text: open ? r.side[0] : "" });
       continue;
@@ -238,10 +239,17 @@ async function pollMarket(force) {
 }
 $("tf").replaceChildren(...Object.keys(FRAMES).filter(k => k !== "1m").map(k => {
   const b = el("button", { type: "button", "aria-pressed": String(k === live.tf) }, k);
-  b.onclick = () => { live.tf = k; for (const x of $("tf").children) x.setAttribute("aria-pressed", String(x === b)); live.bars = []; live.token++; buildOverlays(); loadChart().catch(() => {}); };
+  b.onclick = () => setFrame(k);
   return b;
 }));
+function setFrame(k) {
+  if (k === live.tf) return;
+  live.tf = k;
+  for (const x of $("tf").children) x.setAttribute("aria-pressed", String(x.textContent === k));
+  live.bars = []; live.token++; buildOverlays(); loadChart().catch(() => {});
+}
 function fillRules() {
+  if (live.rule !== "all" && !stratKeys().includes(live.rule)) { live.rule = "all"; buildOverlays(); }
   const keys = ["all", ...stratKeys()];
   if ([...$("rule").options].map(o => o.value).join() !== keys.join()) $("rule").replaceChildren(...keys.map(k => el("option", { value: k }, k === "all" ? "All strategies" : stratName(k))));
   $("rule").value = live.rule;

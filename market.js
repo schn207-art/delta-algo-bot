@@ -274,7 +274,7 @@ $("expiry").onchange = e => { live.expiry = e.target.value; renderChain(); loadC
 for (const b of $("tabs").children) b.onclick = () => {
   live.view = b.dataset.view;
   for (const x of $("tabs").children) { x.setAttribute("aria-pressed", String(x === b)); $("view-" + x.dataset.view).hidden = x !== b; }
-  if (live.view === "bot") document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw());
+  if (live.view === "bot" || live.view === "team") document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw());
   else pollMarket(true);
 };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { theme(); themeTrade(); });

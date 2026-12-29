@@ -373,6 +373,7 @@ def main() -> None:
 
     import futures_lab  # imported here because these build on this module
     import hourly_trend
+    import team_bot
 
     storage = cfg["storage"]
     signals_path = Path(storage["signals_file"])
@@ -424,10 +425,19 @@ def main() -> None:
             still_open.extend(held + held_hourly)
             new_rows.extend(trades + hourly_rows)
         rows = sorted(rows + new_rows, key=lambda r: parse_iso(r["ts_utc"]))
+        team = [p for p in positions if p.get("market") == team_bot.MARKET]
         positions = options + still_open
     except (OSError, ValueError, KeyError, TypeError) as exc:
         append_log(log_path, f"FETCH_WARN: {type(exc).__name__}: {exc}; these candles will be retried next run")
         return
+
+    try:
+        team, team_rows = team_bot.run(cfg, team, now)
+        rows = sorted(rows + team_rows, key=lambda r: parse_iso(r["ts_utc"]))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        # The other markets are still saved; the team catches up next run
+        append_log(log_path, f"TEAM_WARN: {type(exc).__name__}: {exc}; the bot team will retry next run")
+    positions = positions + team
 
     for row in rows:
         append_jsonl(signals_path, row)
@@ -438,7 +448,7 @@ def main() -> None:
     save_json(positions_path, positions)
     opened = sum(r["status"] == "OPEN" for r in rows)
     closed = sum(r["status"] == "CLOSED" for r in rows)
-    summary = f"RUN | {tf} candles={len(todo)} | opened={opened} | closed={closed} | open={len(positions)}"
+    summary = f"RUN | {tf} candles={len(todo)} | opened={opened} | closed={closed} | open={len(positions) - len(team)}"
     append_log(log_path, summary)
     print(summary)
 

@@ -122,6 +122,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <button type="button" data-view="market" aria-pressed="true">Market</button>
     <button type="button" data-view="options" aria-pressed="false">Options</button>
     <button type="button" data-view="bot" aria-pressed="false">Bot results</button>
+    <button type="button" data-view="team" aria-pressed="false">Bot team</button>
   </div>
   <div class="view" id="view-market">
     <div class="market">
@@ -163,6 +164,13 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <section class="charts botdata" id="charts"></section>
     <section class="card botdata"><h2>Closed trades (latest 100)</h2><div id="closed"></div></section>
     <details class="card botdata"><summary>Candles checked in this range (latest 300)</summary><div id="checks"></div></details>
+  </div>
+  <div class="view" id="view-team" hidden>
+    <section class="card latest botdata" id="team-now"></section>
+    <section class="card tiles botdata" id="team-tiles" aria-label="Bot team results"></section>
+    <section class="card botdata"><h2>The bots</h2><p class="sub">Each bot trades all coins on its own idea. The Master starts by trusting every bot equally, then slowly shifts trust with their results after costs. Trust 100% is an equal share; a muted bot has no say.</p><div id="team-bots"></div></section>
+    <section class="card botdata"><h2>Master positions</h2><p class="sub" id="team-note"></p><div id="team-open"></div></section>
+    <section class="charts botdata" id="team-charts"></section>
   </div>
   <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Results from the old 15-minute version are left out.</p>
 </main>
@@ -250,9 +258,9 @@ async function load() {
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
     const test = (m, f) => get(f).then(JSON.parse).then(j => { state.tests[m] = j; }).catch(() => {});
-    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json")]);
+    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
-    render(); loadHeld();
+    render(); renderTeam(); loadHeld();
   } catch (e) {
     $("error").textContent = "Could not load data from GitHub (" + e.message + "). Check your internet connection, then press Refresh.";
     $("error").hidden = false;
@@ -470,11 +478,12 @@ function render() {
 $("strategy").onchange = e => { state.strategy = e.target.value; render(); };
 $("exit").onchange = e => { state.exit = e.target.value; render(); };
 $("refresh").onclick = () => { load(); pollMarket(); };
-let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw()); } });
+let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=11"></script>
-<script src="trade-chart.js?v=11"></script>
+<script src="market.js?v=12"></script>
+<script src="trade-chart.js?v=12"></script>
+<script src="team.js?v=12"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

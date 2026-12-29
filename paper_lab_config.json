@@ -180,5 +180,6 @@
       "SUIUSD": {"leverage": 20, "maintenance_pct": 2.5, "spread_pct": 0.036},
       "NEARUSD": {"leverage": 20, "maintenance_pct": 2.5, "spread_pct": 0.181}
     }
-  }
+  },
+  "pro": {"capital_usd": 10000, "risk_pct": 2.0, "max_open": 6, "max_same_side": 4, "setups": ["break"], "confirm": "oi", "volume_min": 1.5, "oi_min_pct": 2.0, "funding_max_pct": 0.05, "stop_atr": 7.0, "stop_min_pct": 0.8, "stop_max_pct": 8.0, "exit": "3", "max_hold_hours": 72, "event_hours": 2, "day_stop_pct": 10, "day_close_pct": 15}
 }

@@ -278,7 +278,7 @@ for (const b of $("tabs").children) b.onclick = () => {
   if (live.view === "scouts") drawChart(!sc.shown).catch(() => {});
   if (live.view === "analysis") renderAnalysis();
   if (live.view === "team") teamLive();
-  if (live.view === "bot" || live.view === "team") document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw());
+  if (["bot", "team", "pro"].includes(live.view)) document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card").forEach(c => c.draw && c.draw());
   else pollMarket(true);
 };
 function setTheme(name) { document.documentElement.dataset.theme = name; theme(); themeTrade(); themeScoutChart(); if (sc.shown) drawChart(false).catch(() => {}); }

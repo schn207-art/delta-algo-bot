@@ -377,6 +377,7 @@ def main() -> None:
     import futures_lab  # imported here because these build on this module
     import hourly_trend
     import news
+    import pro_bot
     import scout_lab
     import team_bot
 
@@ -436,6 +437,7 @@ def main() -> None:
         rows = sorted(rows + new_rows, key=lambda r: parse_iso(r["ts_utc"]))
         team = [p for p in positions if p.get("market") == team_bot.MARKET]
         scouts = [p for p in positions if p.get("market") == scout_lab.MARKET]
+        pro = [p for p in positions if p.get("market") == pro_bot.MARKET]
         positions = options + still_open
     except (OSError, ValueError, KeyError, TypeError) as exc:
         append_log(log_path, f"FETCH_WARN: {type(exc).__name__}: {exc}; these candles will be retried next run")
@@ -448,6 +450,11 @@ def main() -> None:
     except (OSError, ValueError, KeyError, TypeError) as exc:
         # The other markets are still saved; the team catches up next run
         append_log(log_path, f"TEAM_WARN: {type(exc).__name__}: {exc}; the bot team will retry next run")
+    try:
+        pro, pro_rows, pro_line = pro_bot.run(cfg, pro, now)
+        rows = sorted(rows + pro_rows, key=lambda r: parse_iso(r["ts_utc"]))
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+        pro_line = f"PRO_WARN: {type(exc).__name__}: {exc}; the Pro trader will retry next run"
     fear = list(team[0].get("fear", {}).values())[-1:] if team else []
     try:
         scouts, scout_rows, scout_line = scout_lab.run(cfg, scouts, lambda t: {
@@ -457,7 +464,7 @@ def main() -> None:
         scout_line = f"SCOUT_WARN: {type(exc).__name__}: {exc}; the scouts will retry next run"
     if scouts:
         scouts[0]["headlines"] = [h for h in headlines if now - h["at"] < 30 * 3600][:80] or scouts[0].get("headlines", [])
-    positions = positions + team + scouts
+    positions = positions + team + scouts + pro
 
     for row in rows:
         append_jsonl(signals_path, row)
@@ -468,10 +475,11 @@ def main() -> None:
     save_json(positions_path, positions)
     opened = sum(r["status"] == "OPEN" for r in rows)
     closed = sum(r["status"] == "CLOSED" for r in rows)
-    summary = f"RUN | {tf} candles={len(todo)} | opened={opened} | closed={closed} | open={len(positions) - len(team) - len(scouts)}"
+    summary = f"RUN | {tf} candles={len(todo)} | opened={opened} | closed={closed} | open={len(positions) - len(team) - len(scouts) - len(pro)}"
     append_log(log_path, summary)
-    if scout_line:
-        append_log(log_path, scout_line)
+    for line in (scout_line, pro_line):
+        if line:
+            append_log(log_path, line)
     print(summary)
 
 

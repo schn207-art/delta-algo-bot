@@ -147,6 +147,7 @@ select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); backgr
 .pick select { min-width:0; max-width:100%; flex:0 1 460px; }
 #trade-chart { height:400px; margin:14px 0 8px; }
 .tall .scroll { max-height:520px; overflow:auto; }
+.short .scroll { max-height:260px; }
 .tall th { position:sticky; top:0; background:var(--surface); }
 button.small { min-height:32px; padding:0 10px; font-size:13px; }
 @media (max-width:900px) { .market { grid-template-columns:minmax(0,1fr); } .quote .live { margin-left:0; } #chart { height:360px; } }
@@ -160,6 +161,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <div class="tabs" id="tabs" role="group" aria-label="Pages">
       <button type="button" data-view="scouts" aria-pressed="true">Live</button>
       <button type="button" data-view="analysis" aria-pressed="false">Analysis</button>
+      <button type="button" data-view="pro" aria-pressed="false">Pro trader</button>
       <button type="button" data-view="team" aria-pressed="false">Bot team</button>
       <button type="button" data-view="market" aria-pressed="false">Market</button>
       <button type="button" data-view="options" aria-pressed="false">Options</button>
@@ -240,6 +242,20 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
       <p class="sub" id="trades-note" style="margin-top:8px"></p><div id="trades" class="tall"></div>
     </section>
     <p class="sub botdata" id="live-note"></p>
+  </div>
+  <div class="view" id="view-pro" hidden>
+    <section class="card botdata" id="pro-wait"><p class="empty">The Pro trader starts with the next run of the bot.</p></section>
+    <div class="view" id="pro-body" hidden>
+      <section class="card kpis botdata" id="pro-kpis" aria-label="Pro trader results"></section>
+      <section class="card botdata"><h2>Open trades</h2><div id="pro-open"></div></section>
+      <div class="charts botdata">
+        <section class="card"><h2>How it decides</h2><p id="pro-rule" style="margin-top:8px"></p><p class="sub" id="pro-risk" style="margin-top:8px"></p><h2 style="margin:16px 0 8px">Big trend now</h2><div id="pro-trends"></div></section>
+        <section class="card"><h2>Latest decisions</h2><p class="sub">Coins that reached a key level, and what the bot did.</p><div id="pro-checks" class="tall short"></div></section>
+      </div>
+      <section class="card botdata"><h2>Backtest: not proven</h2><p class="sub">The rules did well on the years they were chosen on, but not on 2026. They run on paper to collect new evidence.</p><div id="pro-test"></div></section>
+      <section class="charts botdata" id="pro-charts"></section>
+      <section class="card botdata"><h2>Closed trades</h2><div id="pro-closed" class="tall"></div></section>
+    </div>
   </div>
   <div class="view" id="view-analysis" hidden>
     <section class="card botdata">
@@ -334,9 +350,9 @@ async function load() {
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
     const test = (m, f) => get(f).then(JSON.parse).then(j => { state.tests[m] = j; }).catch(() => {});
-    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json")]);
+    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json"), test("pro", "pro_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
-    render(); renderTeam(); renderScouts().catch(e => console.warn(e)); loadHeld();
+    render(); renderTeam(); renderPro(); renderScouts().catch(e => console.warn(e)); loadHeld();
   } catch (e) {
     $("error").textContent = "Could not load data from GitHub (" + e.message + "). Check your internet connection, then press Refresh.";
     $("error").hidden = false;
@@ -554,14 +570,15 @@ function render() {
 $("strategy").onchange = e => { state.strategy = e.target.value; render(); };
 $("exit").onchange = e => { state.exit = e.target.value; render(); };
 $("refresh").onclick = () => { load(); pollMarket(); };
-let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
+let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=16"></script>
-<script src="trade-chart.js?v=16"></script>
-<script src="team.js?v=16"></script>
-<script src="live-engine.js?v=16"></script>
-<script src="scouts.js?v=16"></script>
+<script src="market.js?v=17"></script>
+<script src="trade-chart.js?v=17"></script>
+<script src="team.js?v=17"></script>
+<script src="live-engine.js?v=17"></script>
+<script src="scouts.js?v=17"></script>
+<script src="pro.js?v=17"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

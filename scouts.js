@@ -353,6 +353,7 @@ setInterval(() => {
   beat++; tickStrip(); renderStatus();
   if (live.view === "scouts") { renderKpis(); tickRows(); tickChart2(); if (sc.shown) renderChartHead(); }
   if (live.view === "team" && beat % 5 === 0) teamLive();
+  if (live.view === "pro") proLive();
   if (Date.now() - sc.heard > 15000 && beat % 10 === 0) { connect(); loadScoutQuotes().catch(() => {}); }
   if (sc.base && nowSec() - 8 > sc.next + LiveEngine.STEP && (!sc.failed || beat % 15 === 0)) advance();
 }, 1000);

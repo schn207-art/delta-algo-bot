@@ -278,3 +278,5 @@
 2026-12-29T10:27:11.706369+00:00 | ENTRY | trade_id=LAB-55CFED1DED | breakout/m100 | BTCUSD | at=2026-12-29T10:15:00+00:00
 2026-12-29T10:27:11.706393+00:00 | ENTRY | trade_id=LAB-71CE708438 | breakout/m150 | BTCUSD | at=2026-12-29T10:15:00+00:00
 2026-12-29T10:27:11.708348+00:00 | RUN | 5m candles=9 | opened=9 | closed=4 | open=24
+2026-12-29T10:34:26.131360+00:00 | EXIT | trade_id=LAB-A0A7672456 | random/long | TIME_STOP | pnl_pct=+5.26% | at=2026-12-29T10:30:00+00:00
+2026-12-29T10:34:26.132041+00:00 | RUN | 5m candles=1 | opened=0 | closed=1 | open=23

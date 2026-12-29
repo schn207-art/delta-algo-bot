@@ -14,11 +14,12 @@ function renderTeam() {
   const cfg = state.cfg.team, now = teamState(), tests = state.tests.team?.bots || {};
   if (!cfg || !now) { $("team-now").replaceChildren(el("p", { class: "empty" }, "The bot team starts with the next run of the bot.")); return; }
   const cap = cfg.capital_usd, master = now.weights.master, long = master.filter(w => w > 0).reduce((a, b) => a + b, 0), short = -master.filter(w => w < 0).reduce((a, b) => a + b, 0);
-  const net = long - short, next = cfg.events.map(e => ({ ...e, t: Date.parse(e.at_utc) })).find(e => e.t > Date.now());
+  const net = long - short, next = [...cfg.events, ...(now.week || [])].map(e => ({ ...e, t: Date.parse(e.at_utc) })).filter(e => e.t > Date.now()).sort((a, b) => a.t - b.t)[0];
+  const mood = Object.entries(now.fear || {}).at(-1)?.[1], moodName = mood <= 25 ? "extreme fear" : mood < 45 ? "fear" : mood <= 55 ? "neutral" : mood < 75 ? "greed" : "extreme greed";
   const muted = Object.entries(now.trust).filter(([, v]) => !v).map(([k]) => cfg.bots[k]);
   $("team-now").replaceChildren(el("div", {}, el("p", { class: "sub" }, "Master bot, decision of " + time(now.at_utc) + ". It decides again every 4 hours."),
     el("p", { class: "verdict" }, long + short < 0.01 ? "Staying out" : `${net > 0.2 * (long + short) ? "Leaning long" : net < -0.2 * (long + short) ? "Leaning short" : "Balanced"}: $${num(long * cap, 0)} long, $${num(short * cap, 0)} short`),
-    el("p", { class: "sub" }, `On $${num(cap, 0)} of paper capital.` + (muted.length ? " Muted for losing: " + muted.join(", ") + "." : ""))));
+    el("p", { class: "sub" }, `On $${num(cap, 0)} of paper capital.` + (isNum(mood) ? ` Fear & Greed index: ${mood} of 100, ${moodName}.` : "") + (muted.length ? " Muted for losing: " + muted.join(", ") + "." : ""))));
   const tile = (l, v, s) => el("div", {}, el("span", { class: "sub" }, l), el("b", {}, v), el("span", { class: "sub" }, s));
   const t = tests.master, best = Object.entries(now.trust).sort((a, b) => b[1] - a[1])[0];
   $("team-tiles").replaceChildren(
@@ -35,7 +36,7 @@ function renderTeam() {
   const held = cfg.symbols.map((s, i) => ({ s, i, w: master[i] })).filter(r => Math.abs(r.w) * cap >= 1).sort((a, b) => Math.abs(b.w) - Math.abs(a.w));
   const agree = r => Object.keys(now.trust).filter(k => now.trust[k] && Math.sign(now.views[k]?.[r.i] || 0) === Math.sign(r.w) && Math.abs(now.views[k][r.i]) > 0.02).map(k => cfg.bots[k]).join(", ") || "–";
   $("team-open").replaceChildren(table([["Coin", r => r.s], ["Side", r => direction(Math.sign(r.w))], ["Size (USD)", r => "$" + num(Math.abs(r.w) * cap, 0), 1], ["Price at decision", r => num(now.prices[r.s], now.prices[r.s] < 10 ? 4 : 2), 1], ["Bots that agree", agree]], held, "The Master holds nothing right now."));
-  const live = state.rows.filter(r => r.market === "team" && isNum(r.pnl_usd?.master)).map(r => ({ x: r.t, y: r.pnl_usd.master }));
+  const live = state.rows.filter(r => r.market === "team" && isNum(r.pnl_usd?.master) && r.t >= Date.parse(now.started_utc)).map(r => ({ x: r.t, y: r.pnl_usd.master }));
   const curve = (state.tests.team?.master_curve_pct || []).map(([d, y]) => ({ x: d * 1000, y, l: new Date(d * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) }));
   const cards = [lineChart("Master paper PnL", "US dollars since the start, after fees and funding", live, usd), lineChart("Master in the backtest", "Percent of capital. The bots were designed on 2024–25; 2026 is new to them", curve, signed)];
   $("team-charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw());

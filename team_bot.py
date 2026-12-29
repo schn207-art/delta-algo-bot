@@ -13,6 +13,7 @@ import json
 import math
 import random
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -59,6 +60,24 @@ def load(symbols: List[str], first: int, last: int) -> Dict[str, Any]:
     if any(p is None for p in out["price"][-1]):
         raise ValueError("a coin has no price")
     return out
+
+
+def get_json(url: str) -> Any:
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "DeltaAlgoBot-Lab/2.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def load_fear(days: int) -> Dict[str, int]:
+    """Crypto Fear & Greed index (0 = extreme fear, 100 = extreme greed) by the day it was published."""
+    rows = get_json(f"https://api.alternative.me/fng/?limit={days}")["data"]
+    return {str(int(r["timestamp"]) // 86400): int(r["value"]) for r in rows}
+
+
+def load_week() -> List[Dict[str, str]]:
+    """This week's high-impact US events, only to show on the dashboard."""
+    rows = get_json("https://nfs.faireconomy.media/ff_calendar_thisweek.json")
+    return [{"name": str(r["title"])[:80], "at_utc": lab.iso(lab.parse_iso(r["date"]))} for r in rows if r.get("country") == "USD" and r.get("impact") == "High"]
 
 
 # ---------- maths on one coin's series; None means not enough data ----------
@@ -111,8 +130,8 @@ def once_a_day(x: List[float], steps: List[int]) -> List[float]:
 
 
 # ---------- the specialists: each returns [step][coin] between -1 and +1 ----------
-def event_times(cfg: Dict[str, Any]) -> List[int]:
-    return [int(lab.parse_iso(e["at_utc"])) for e in cfg["events"]]
+def event_times(cfg: Dict[str, Any], bot: str) -> List[int]:
+    return [int(lab.parse_iso(e["at_utc"])) for e in cfg["events"] if e["bot"] == bot]
 
 
 def specialists(cfg: Dict[str, Any], data: Dict[str, Any]) -> Tuple[Dict[str, List[List[float]]], List[List[float]]]:
@@ -182,18 +201,24 @@ def specialists(cfg: Dict[str, Any], data: Dict[str, Any]) -> Tuple[Dict[str, Li
     bots["btc_lead"] = [[0.0] * size] + [list(btc) for _ in range(count - 1)]
 
     # Long for the day before each scheduled event, then a day in the direction of the first reaction
-    event = [[0.0] * size for _ in range(count)]
-    for at in event_times(cfg):
-        before = [i for i, t in enumerate(steps) if at - 24 * 3600 <= t < at]
-        after = [i for i, t in enumerate(steps) if at + 3600 <= t < at + 25 * 3600]
-        for c in range(count):
-            for i in before:
-                event[c][i] = 1.0
-            if after and after[0] > 0 and price[c][after[0] - 1] is not None:
-                reaction = sign(price[c][after[0]] - price[c][after[0] - 1])
-                for i in after:
-                    event[c][i] = reaction
-    bots["event"] = event
+    for name in ("event", "cpi"):
+        event = [[0.0] * size for _ in range(count)]
+        for at in event_times(cfg, name):
+            before = [i for i, t in enumerate(steps) if at - 24 * 3600 <= t < at]
+            after = [i for i, t in enumerate(steps) if at + 3600 <= t < at + 25 * 3600]
+            for c in range(count):
+                for i in before:
+                    event[c][i] = 1.0
+                if after and after[0] > 0 and price[c][after[0] - 1] is not None:
+                    reaction = sign(price[c][after[0]] - price[c][after[0] - 1])
+                    for i in after:
+                        event[c][i] = reaction
+        bots[name] = event
+
+    # Buy extreme fear, short extreme greed. Uses the value published a day earlier, so it is surely known
+    fear = data.get("fear", {})
+    index = [fear.get(str(t // 86400 - 1), 50) for t in steps]
+    bots["fear"] = [[1.0 if v <= 25 else -1.0 if v >= 75 else 0.0 for v in index] for _ in range(count)]
 
     # Baseline: a coin flip per coin and day, the same whenever it is recomputed
     bots["random"] = [once_a_day([random.Random(t // 86400 * 100 + c).choice((-1.0, 1.0)) for t in steps], steps) for c in range(count)]
@@ -286,6 +311,8 @@ def run(cfg_all: Dict[str, Any], positions: List[Dict[str, Any]], now: float) ->
     """Handle every four-hour step since the last run. Returns ([state], new rows)."""
     cfg = cfg_all["team"]
     saved = next((p for p in positions if p.get("market") == MARKET), None)
+    if saved and set(saved["record"]["sum"]) != set(cfg["bots"]):
+        saved = None  # a bot was added or removed: start again from the new backtest record
     # The candle data needs a moment after the close
     last = int((now - 60) // STEP * STEP)
     if saved and lab.parse_iso(saved["at_utc"]) >= last:
@@ -300,6 +327,17 @@ def run(cfg_all: Dict[str, Any], positions: List[Dict[str, Any]], now: float) ->
         state["started_utc"] = lab.iso(last)
         first = last
     data = load(cfg["symbols"], first - WARMUP_STEPS * STEP, last)
+    # These two sites are extras: without them the last known values are used
+    data["fear"] = dict(state.get("fear") or {})
+    try:
+        data["fear"].update(load_fear(40))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"Fear & Greed index not loaded: {type(exc).__name__}")
+    try:
+        state["week"] = load_week()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"Event calendar not loaded: {type(exc).__name__}")
+    state["fear"] = dict(sorted(data["fear"].items())[-40:])
     bots, sizes = specialists(cfg, data)
     rows = []
     for i in range(WARMUP_STEPS, len(data["steps"])):
@@ -340,6 +378,7 @@ def replay(cfg: Dict[str, Any], data: Dict[str, Any]) -> Tuple[Dict[str, Any], L
 def main() -> None:
     cfg = lab.load_json(Path("paper_lab_config.json"), {})["team"]
     data = load(cfg["symbols"], FIRST_STEP, int((time.time() - 60) // STEP * STEP))
+    data["fear"] = load_fear(0)
     state, made = replay(cfg, data)
     begin = FIRST_STEP + 60 * 86400
     results: Dict[str, Any] = {"from_utc": lab.iso(begin), "test_from_utc": lab.iso(TEST_FROM), "to_utc": state["at_utc"], "bots": {}}

@@ -481,9 +481,9 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=12"></script>
-<script src="trade-chart.js?v=12"></script>
-<script src="team.js?v=12"></script>
+<script src="market.js?v=13"></script>
+<script src="trade-chart.js?v=13"></script>
+<script src="team.js?v=13"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 const API = "https://api.india.delta.exchange/v2/";
 const POLL_MS = 5000, CHAIN_MS = 10000, PAGE = 500, STRIKES = 10;
 const FRAMES = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
-const live = { tf: "5m", rule: "all", bars: [], spot: null, held: {}, options: [], expiry: null, view: "market", token: 0, more: true, loadingOld: false };
+const live = { tf: "5m", rule: "all", bars: [], spot: null, held: {}, options: [], expiry: null, view: "scouts", token: 0, more: true, loadingOld: false };
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const big = v => { v = Number(v); return !isFinite(v) ? "–" : v >= 1e6 ? num(v / 1e6, 1) + "M" : v >= 1e4 ? num(v / 1e3, 1) + "K" : num(v, 0); };
 const val = v => v == null || v === "" ? NaN : Number(v);
@@ -229,6 +229,7 @@ async function pollMarket(force) {
   if (busy) return; busy = true;
   const coin = state.coin, jobs = [delta("tickers/" + coin).then(renderQuote)];
   if (live.view === "market") jobs.push(tickChart(), delta(`l2orderbook/${coin}?depth=10`).then(b => { if (coin === state.coin) renderBook(b); }), loadHeld(), loadTrade());
+  if (live.view === "scouts") jobs.push(loadScoutQuotes(force === true));
   if (live.view === "options" && (force === true || Date.now() - lastChain >= CHAIN_MS)) jobs.push(loadChain().then(() => { lastChain = Date.now(); }));
   const bad = (await Promise.allSettled(jobs)).find(r => r.status === "rejected");
   if (!bad) lastGood = Date.now(); else console.warn(bad.reason);
@@ -274,6 +275,7 @@ $("expiry").onchange = e => { live.expiry = e.target.value; renderChain(); loadC
 for (const b of $("tabs").children) b.onclick = () => {
   live.view = b.dataset.view;
   for (const x of $("tabs").children) { x.setAttribute("aria-pressed", String(x === b)); $("view-" + x.dataset.view).hidden = x !== b; }
+  if (live.view === "scouts") scoutChart().catch(() => {});
   if (live.view === "bot" || live.view === "team") document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw());
   else pollMarket(true);
 };

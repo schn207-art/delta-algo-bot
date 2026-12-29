@@ -304,6 +304,9 @@ def process_bars(
         decisions: Dict[str, str] = {}
         opened: List[Dict[str, Any]] = []
         for name in cfg["strategies"]:
+            if cfg.get("no_entries"):
+                decisions[name] = "PAUSED"
+                continue
             direction, reason = STRATEGIES[name](history, info, cfg)
             if direction is None:
                 decisions[name] = reason or "NO_SETUP"
@@ -407,7 +410,11 @@ def main() -> None:
         options = [p for p in positions if p.get("market", "options") == "options"]
         futures = [p for p in positions if futures_lab.is_futures(p)]
         hourly = [p for p in positions if p.get("market") == hourly_trend.MARKET]
-        options, rows = process_bars(cfg, closed_bars, todo, options, pick, make_price_lookup(now))
+        def entries(market: str) -> Dict[str, Any]:
+            """A paused market opens no new trades, but its open trades still run to their exit."""
+            return {**cfg, "no_entries": True} if market in cfg.get("paused", []) else cfg
+
+        options, rows = process_bars(entries("options"), closed_bars, todo, options, pick, make_price_lookup(now))
 
         new_rows: List[Dict[str, Any]] = []
         still_open: List[Dict[str, Any]] = []
@@ -415,7 +422,7 @@ def main() -> None:
             quotes = api_get("/tickers/" + symbol, {})["quotes"]
             bid, ask = float(quotes["best_bid"]), float(quotes["best_ask"])
             spread = (ask - bid) / ask * 100.0
-            held, trades, checks = futures_lab.run_symbol(cfg, symbol, signals_path, [p for p in futures if p["symbol"] == symbol], spread, now)
+            held, trades, checks = futures_lab.run_symbol(entries("futures"), symbol, signals_path, [p for p in futures if p["symbol"] == symbol], spread, now)
             if symbol == "BTCUSD":
                 # Bitcoin's candle rows already exist for the options, so only add the decisions
                 for row in rows:

@@ -103,7 +103,9 @@ select { font:inherit; font-size:14px; min-height:40px; color:var(--ink); backgr
 .filters label { display:flex; align-items:center; gap:6px; min-width:0; max-width:100%; }
 .filters select { min-width:0; }
 .pick select { min-width:0; max-width:100%; flex:0 1 460px; }
-#trade-chart { height:400px; margin:14px 0 8px; }
+#trade-chart, #scout-chart { height:400px; margin:14px 0 8px; }
+.tall .scroll { max-height:520px; overflow:auto; }
+.tall th { position:sticky; top:0; background:var(--surface); }
 button.small { min-height:32px; padding:0 10px; font-size:13px; }
 @media (max-width:900px) { .market { grid-template-columns:minmax(0,1fr); } .quote .live { margin-left:0; } #chart { height:360px; } }
 </style>
@@ -119,13 +121,13 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
   <div class="card notice" id="error" role="alert" hidden></div>
   <section class="card quote" id="quote" aria-label="Live price"></section>
   <div class="tabs" id="tabs" role="group" aria-label="Pages">
-    <button type="button" data-view="market" aria-pressed="true">Market</button>
-    <button type="button" data-view="options" aria-pressed="false">Options</button>
-    <button type="button" data-view="bot" aria-pressed="false">Bot results</button>
+    <button type="button" data-view="scouts" aria-pressed="true">Live trades</button>
     <button type="button" data-view="team" aria-pressed="false">Bot team</button>
-    <button type="button" data-view="scouts" aria-pressed="false">High-risk scouts</button>
+    <button type="button" data-view="market" aria-pressed="false">Market</button>
+    <button type="button" data-view="options" aria-pressed="false">Options</button>
+    <button type="button" data-view="bot" aria-pressed="false">Old rules</button>
   </div>
-  <div class="view" id="view-market">
+  <div class="view" id="view-market" hidden>
     <div class="market">
       <section class="card">
         <div class="bar-row"><h2 id="chart-title">BTCUSD perpetual</h2><div class="range" id="tf" role="group" aria-label="Candle size"></div></div>
@@ -173,12 +175,16 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <section class="card botdata"><h2>Master positions</h2><p class="sub" id="team-note"></p><div id="team-open"></div></section>
     <section class="charts botdata" id="team-charts"></section>
   </div>
-  <div class="view" id="view-scouts" hidden>
+  <div class="view" id="view-scouts">
     <section class="card latest botdata" id="scout-now"></section>
-    <section class="card tiles botdata" id="scout-tiles" aria-label="Scout results"></section>
-    <section class="card botdata"><h2>Ideas</h2><p class="sub">Average result per trade as a percentage of margin, after fees, GST, spread and funding. Backtest figures are for all 16 coins. An idea is only interesting if it beats Random and stays above zero.</p><div id="scout-ideas"></div></section>
+    <section class="card tiles botdata" id="scout-tiles" aria-label="Results"></section>
+    <div class="filters botdata"><label class="sub">Idea <select id="scout-idea"></select></label><label class="sub">Coin <select id="scout-coin"></select></label><label class="sub">Side <select id="scout-side"></select></label></div>
+    <section class="card botdata"><div class="bar-row"><h2>Open trades</h2><label class="sub">Sort <select id="scout-sort"></select></label></div><p class="sub" id="scout-open-note"></p><div id="scout-open" class="tall"></div></section>
+    <section class="card botdata" id="scout-chart-card" hidden><h2 id="scout-chart-title"></h2><div class="gates" id="scout-chart-stats" style="margin-top:12px"></div><div id="scout-chart"></div></section>
+    <section class="card botdata"><div class="bar-row"><h2>What works</h2><label class="sub">Group by <select id="scout-group"></select></label></div><p class="sub">Average result per closed trade as a percentage of margin, after all costs. Trades opened in the same hour often ride the same market move, so an answer needs at least 30 separate hours. In the first days losing trades close sooner than winning ones, which makes results look worse than they are.</p><div id="scout-analysis"></div></section>
+    <div class="botdata" id="scout-curve"></div>
+    <section class="card botdata"><div class="bar-row"><h2>Closed trades</h2><button type="button" class="small" id="scout-csv">Download CSV</button></div><p class="sub" id="scout-closed-note"></p><div id="scout-trades" class="tall"></div></section>
     <section class="card botdata"><h2>News headlines</h2><p class="sub">Each headline is scored by counting good and bad words, so some scores will be wrong.</p><div id="scout-news"></div></section>
-    <section class="card botdata"><h2>Latest closed trades</h2><div id="scout-trades"></div></section>
   </div>
   <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Results from the old 15-minute version are left out.</p>
 </main>
@@ -191,7 +197,7 @@ const RANGES = [["24 hours", 1], ["3 days", 3], ["7 days", 7], ["All", Infinity]
 const REASONS = {
   ATR_RATIO_LOW: "Volatility not rising", ATR_RATIO_HIGH: "Volatility rising (old rule)",
   ATR_PCT_LOW: "Volatility too low", SPREAD_WIDE: "Spread too wide", NO_TREND: "No clear trend",
-  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", NO_OPTION_PRICE: "Option price missing", DUPLICATE_BAR: "Candle already checked", NO_SETUP: "No signal", POSITION_OPEN: "Already in a trade", BUY_CALL: "Bought a call", BUY_PUT: "Bought a put", LONG: "Opened a long", SHORT: "Opened a short",
+  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", NO_OPTION_PRICE: "Option price missing", DUPLICATE_BAR: "Candle already checked", NO_SETUP: "No signal", PAUSED: "Paused", POSITION_OPEN: "Already in a trade", BUY_CALL: "Bought a call", BUY_PUT: "Bought a put", LONG: "Opened a long", SHORT: "Opened a short",
 };
 const EXITS = { TP: "Target hit", SL: "Stop loss", TIME_STOP: "Time limit", TRAIL: "Trailing stop", LIQ: "Liquidated" };
 const $ = id => document.getElementById(id);
@@ -268,7 +274,7 @@ async function load() {
     const test = (m, f) => get(f).then(JSON.parse).then(j => { state.tests[m] = j; }).catch(() => {});
     await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
-    render(); renderTeam(); renderScouts(); loadHeld();
+    render(); renderTeam(); renderScouts().catch(e => console.warn(e)); loadHeld();
   } catch (e) {
     $("error").textContent = "Could not load data from GitHub (" + e.message + "). Check your internet connection, then press Refresh.";
     $("error").hidden = false;
@@ -422,7 +428,7 @@ function renderMarket() {
     const b = el("button", { type: "button", "aria-pressed": String(k === state.market) }, name + " trades");
     b.onclick = () => { state.market = k; tc.picked = null; if (!isFut(k)) setCoin("BTCUSD"); fillRules(); setFrame(tfOf(k)); setTradeFrame(tfOf(k)); buildOverlays(); render(); loadHeld(); box.querySelector("[aria-pressed=true]").focus(); }; return b;
   }));
-  const fut = isFut(state.market), f = state.cfg.futures;
+  const fut = isFut(state.market), f = state.cfg.futures, paused = (state.cfg.paused || []).includes(state.market);
   for (const box of document.querySelectorAll(".cpick")) {
     box.hidden = !fut;
     box.replaceChildren(...Object.keys(f?.symbols || {}).map(k => {
@@ -431,11 +437,11 @@ function renderMarket() {
     }));
   }
   const size = fut ? `Each paper trade is ${f.contracts} contracts of ${f.symbols[state.coin].contract_value} ${state.coin.slice(0, 3)}` : "";
-  $("market-note").textContent = state.market === "hourly"
+  $("market-note").textContent = (paused ? "Paused since 29 Dec 2026: these rules open no new trades, and trades already open run to their exit. " : "") + (state.market === "hourly"
     ? `${size} at 10x leverage. The stop is wide, so 50x would liquidate most trades before they reach it. PnL is a percentage of the full position, after fees, GST and funding. Trades are rare and can run for days.`
     : state.market === "futures"
     ? `${size} at ${f.leverage}x leverage, long or short. TP and SL are percentages of the margin: at ${f.leverage}x, 30% of margin is a price move of only 0.6%. Fees and GST cost about ${num(2 * futuresFee() * f.leverage, 0)}% of margin per trade. Averages below are a percentage of margin, after all costs.`
-    : "The bot buys calls and puts. PnL is a percentage of the option price and leaves out exchange fees, so do not compare it directly with futures PnL.";
+    : "The bot buys calls and puts. PnL is a percentage of the option price and leaves out exchange fees, so do not compare it directly with futures PnL.");
 }
 
 function showRule(k) {
@@ -486,13 +492,13 @@ function render() {
 $("strategy").onchange = e => { state.strategy = e.target.value; render(); };
 $("exit").onchange = e => { state.exit = e.target.value; render(); };
 $("refresh").onclick = () => { load(); pollMarket(); };
-let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card").forEach(c => c.draw && c.draw()); } });
+let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=14"></script>
-<script src="trade-chart.js?v=14"></script>
-<script src="team.js?v=14"></script>
-<script src="scouts.js?v=14"></script>
+<script src="market.js?v=15"></script>
+<script src="trade-chart.js?v=15"></script>
+<script src="team.js?v=15"></script>
+<script src="scouts.js?v=15"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

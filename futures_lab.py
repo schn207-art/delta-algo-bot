@@ -155,6 +155,9 @@ def process_bars(
         bar_key = f"{tf}:{bar_utc}"
         said: Dict[str, str] = {}
         for name in cfg["strategies"]:
+            if cfg.get("no_entries"):
+                said[name] = "PAUSED"
+                continue
             direction, why = lab.STRATEGIES[name](history, info, cfg)
             if direction is None:
                 said[name] = why or "NO_SETUP"

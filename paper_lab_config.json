@@ -147,6 +147,7 @@
       {"name": "US inflation (CPI)", "at_utc": "2027-12-10T13:30:00+00:00", "bot": "cpi"}
     ]
   },
+  "paused": ["options", "futures"],
   "scout": {
     "margin_usd": 20,
     "max_open": 5,

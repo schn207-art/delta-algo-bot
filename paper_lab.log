@@ -312,3 +312,7 @@
 2026-12-29T12:20:37.200519+00:00 | SCOUTS | opened=147 | closed=51 | open=297
 2026-12-29T12:26:21.486013+00:00 | RUN | 5m candles=1 | opened=0 | closed=0 | open=19
 2026-12-29T12:26:21.486048+00:00 | SCOUTS | opened=6 | closed=0 | open=303
+2026-12-29T13:17:34.879215+00:00 | EXIT | trade_id=LAB-950E82BA08 | random/fut_small | TIME_STOP | pnl_pct=+0.36% | at=2026-12-29T12:30:00+00:00
+2026-12-29T13:17:34.880957+00:00 | RUN | 5m candles=10 | opened=0 | closed=1 | open=18
+2026-12-29T13:17:34.881002+00:00 | SCOUTS | opened=183 | closed=36 | open=450
+2026-12-29T13:17:34.881012+00:00 | PRO | opened=0 | closed=0 | open=0 | worth=$10000.00

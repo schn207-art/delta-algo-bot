@@ -287,3 +287,11 @@
 2026-12-29T10:44:31.995602+00:00 | RUN | 5m candles=2 | opened=3 | closed=1 | open=25
 2026-12-29T10:48:39.804741+00:00 | EXIT | trade_id=LAB-BECA0EC507 | ema_cross/m30 | TP | pnl_pct=+0.48% | at=2026-12-29T10:45:00+00:00
 2026-12-29T10:48:39.805760+00:00 | RUN | 5m candles=1 | opened=0 | closed=1 | open=24
+2026-12-29T11:03:23.242927+00:00 | EXIT | trade_id=LAB-D60059EF1D | breakout/near | TP | pnl_pct=+25.65% | at=2026-12-29T10:50:00+00:00
+2026-12-29T11:03:23.243041+00:00 | ENTRY | trade_id=LAB-7FAAB738D5 | breakout/near | P-BTC-48200-301226 | at=2026-12-29T10:50:00+00:00
+2026-12-29T11:03:23.243092+00:00 | EXIT | trade_id=LAB-8E1F0CBCC3 | rsi_reversal/fut_small | SL | pnl_pct=-0.62% | at=2026-12-29T10:50:00+00:00
+2026-12-29T11:03:23.243134+00:00 | EXIT | trade_id=LAB-046AD201F5 | ema_cross/fut_medium | SL | pnl_pct=-1.12% | at=2026-12-29T10:50:00+00:00
+2026-12-29T11:03:23.243179+00:00 | EXIT | trade_id=LAB-F39357546F | breakout/m30 | TP | pnl_pct=+0.48% | at=2026-12-29T10:50:00+00:00
+2026-12-29T11:03:23.243218+00:00 | ENTRY | trade_id=LAB-3006B35EDC | breakout/m30 | BTCUSD | at=2026-12-29T10:50:00+00:00
+2026-12-29T11:03:23.244321+00:00 | RUN | 5m candles=3 | opened=2 | closed=4 | open=22
+2026-12-29T11:03:23.244346+00:00 | SCOUTS | opened=72 | closed=0 | open=72

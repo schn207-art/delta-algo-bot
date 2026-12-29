@@ -74,7 +74,8 @@ def main() -> None:
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     tf, step = cfg["timeframe"], lab.FRAME_SECONDS[cfg["timeframe"]]
 
-    end = time.time() - (int(cfg["risk"]["max_hold_bars"]) + 1) * step
+    max_hold = max(int(rule["max_hold_bars"]) for rule in cfg["exit_rules"].values()) * step
+    end = time.time() - max_hold - step
     start = end - args.days * 86400
     candles: Dict[int, Dict[str, Any]] = {}
     t = start - 101 * step
@@ -95,7 +96,7 @@ def main() -> None:
             direction, _ = lab.STRATEGIES[name](history, info, cfg)
             if direction:
                 symbol = symbol_for(direction, float(bars[i]["close"]), at, 200)
-                need.update({(symbol, at // CHUNK), (symbol, (at + 3600) // CHUNK)})
+                need.update({(symbol, at // CHUNK), (symbol, (at + max_hold) // CHUNK)})
     print(f"{len(todo)} candles, downloading {len(need)} option price files", flush=True)
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(prices.load, sorted(need)))
@@ -111,15 +112,20 @@ def main() -> None:
     closed = [r for r in rows if r["status"] == "CLOSED"]
     middle = (start + end) / 2
     result: Dict[str, Any] = {"generated_utc": lab.utc_now_iso(), "from_utc": lab.iso(start), "to_utc": lab.iso(end),
-                              "timeframe": tf, "days": args.days, "spread_pct": args.spread, "risk": cfg["risk"], "strategies": {}}
-    for name in cfg["strategies"]:
-        mine = [r for r in closed if r["strategy"] == name]
-        stats = summarize([r["pnl_pct"] for r in mine])
-        stats["first_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) < middle]).get("avg_pnl")
-        stats["second_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) >= middle]).get("avg_pnl")
-        stats["exits"] = {k: sum(r["exit_reason"] == k for r in mine) for k in ("TP", "SL", "TIME_STOP")}
-        result["strategies"][name] = stats
-        print(name, stats, flush=True)
+                              "timeframe": tf, "days": args.days, "spread_pct": args.spread, "exit_rules": {}}
+    for rule in cfg["exit_rules"]:
+        # "all" pools every real strategy, leaving out the random baseline
+        groups = {name: [name] for name in cfg["strategies"]}
+        groups["all"] = [name for name in cfg["strategies"] if name != "random"]
+        result["exit_rules"][rule] = {}
+        for group, names in groups.items():
+            mine = [r for r in closed if r["exit_rule"] == rule and r["strategy"] in names]
+            stats = summarize([r["pnl_pct"] for r in mine])
+            stats["first_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) < middle]).get("avg_pnl")
+            stats["second_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) >= middle]).get("avg_pnl")
+            stats["exits"] = {k: sum(r["exit_reason"] == k for r in mine) for k in ("TP", "SL", "TIME_STOP")}
+            result["exit_rules"][rule][group] = stats
+            print(rule, group, stats, flush=True)
     Path(args.out).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 

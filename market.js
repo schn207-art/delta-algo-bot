@@ -138,10 +138,14 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(async r => {
 });
 function drawMarkers() {
   if (!live.bars.length) return;
-  const step = FRAMES[live.tf], first = live.bars[0].time, out = [];
+  const step = FRAMES[live.tf], first = live.bars[0].time, out = [], seen = new Set();
   const add = (t, m) => { const at = Math.floor(t / 1000 / step) * step; if (at >= first) out.push({ time: at, ...m }); };
   for (const r of state.rows) {
     if (live.rule !== "all" && stratOf(r) !== live.rule) continue;
+    // One signal is traded once per exit rule; draw a single arrow for it
+    const id = [r.status, stratOf(r), r.t].join();
+    if (seen.has(id)) continue;
+    seen.add(id);
     if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: optType(r.symbol || r.best_option?.symbol)[0] });
     if (r.status === "CLOSED") add(r.t, { position: "aboveBar", shape: "arrowDown", color: css("--ink2") });
   }

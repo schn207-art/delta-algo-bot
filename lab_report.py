@@ -86,13 +86,14 @@ def main() -> None:
     print(f"Avg PnL        : {f'{avg_pnl:+.2f}%' if avg_pnl is not None else 'N/A'}")
     print(f"Avg Win / Loss : {f'{avg_win:+.2f}%' if avg_win is not None else 'N/A'} / {f'{avg_loss:+.2f}%' if avg_loss is not None else 'N/A'}")
 
-    names = sorted({str(r.get("strategy") or "trend_vol") for r in closed_trades})
+    label = lambda r: f"{r.get('strategy') or 'trend_vol'}/{r.get('exit_rule') or 'standard'}"
+    names = sorted({label(r) for r in closed_trades})
     if names:
-        print("--- By strategy ---")
+        print("--- By strategy and exit rule ---")
     for name in names:
-        mine = [float(r["pnl_pct"]) for r in closed_trades if (r.get("strategy") or "trend_vol") == name and r.get("pnl_pct") is not None]
+        mine = [float(r["pnl_pct"]) for r in closed_trades if label(r) == name and r.get("pnl_pct") is not None]
         if mine:
-            print(f"{name:<14} : trades={len(mine)} win={sum(p > 0 for p in mine) / len(mine) * 100:.0f}% avg={sum(mine) / len(mine):+.2f}%")
+            print(f"{name:<22} : trades={len(mine)} win={sum(p > 0 for p in mine) / len(mine) * 100:.0f}% avg={sum(mine) / len(mine):+.2f}%")
 
 
 if __name__ == "__main__":

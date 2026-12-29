@@ -21,6 +21,7 @@ API = "https://api.india.delta.exchange/v2"
 FRAME_SECONDS = {"5m": 300, "15m": 900}
 MAX_CATCH_UP_SECONDS = 24 * 3600
 ATR_PERIOD = 14
+DEFAULT_EXIT_RULE = "standard"  # trades recorded before there were several exit rules
 
 
 def iso(ts: float) -> str:
@@ -210,9 +211,9 @@ def evaluate_exits(
         pnl_pct = (exit_price - entry_price) / entry_price * 100.0
 
         exit_reason: Optional[str] = None
-        if pnl_pct >= float(pos["tp_pct"]):
+        if pos["tp_pct"] is not None and pnl_pct >= float(pos["tp_pct"]):
             exit_reason = "TP"
-        elif pnl_pct <= float(pos["sl_pct"]):
+        elif pos["sl_pct"] is not None and pnl_pct <= float(pos["sl_pct"]):
             exit_reason = "SL"
         elif bars_held >= int(pos["max_hold_bars"]):
             exit_reason = "TIME_STOP"
@@ -229,6 +230,7 @@ def evaluate_exits(
             "bar_key": pos["bar_key"],
             "trade_id": pos["trade_id"],
             "strategy": pos.get("strategy", DEFAULT_STRATEGY),
+            "exit_rule": pos.get("exit_rule", DEFAULT_EXIT_RULE),
             "symbol": pos["symbol"],
             "entry_ts_utc": pos["entry_ts_utc"],
             "entry_price": entry_price,
@@ -238,6 +240,7 @@ def evaluate_exits(
             "spread_pct": pos["spread_pct"],
             "tp_pct": pos["tp_pct"],
             "sl_pct": pos["sl_pct"],
+            "max_hold_bars": pos["max_hold_bars"],
             "status": "CLOSED",
             "exit_reason": exit_reason,
             "live_orders_enabled": False,
@@ -245,8 +248,8 @@ def evaluate_exits(
     return still_open, closed
 
 
-def make_trade_id(strategy: str, bar_key: str, symbol: str) -> str:
-    return "LAB-" + hashlib.sha1(f"{strategy}:{bar_key}:{symbol}".encode("utf-8")).hexdigest()[:10].upper()
+def make_trade_id(strategy: str, exit_rule: str, bar_key: str, symbol: str) -> str:
+    return "LAB-" + hashlib.sha1(f"{strategy}:{exit_rule}:{bar_key}:{symbol}".encode("utf-8")).hexdigest()[:10].upper()
 
 
 def last_processed_bar(signals_path: Path, timeframe: str) -> Optional[float]:
@@ -276,12 +279,13 @@ def process_bars(
     """Replay the candles at indexes `todo`, oldest first. Returns (positions, new_rows).
 
     `pick(direction, spot, at)` returns the option to buy as {"symbol", "spread_pct"}.
-    Each candle adds one IDLE row holding every strategy's decision, plus one row per trade
+    Every signal opens one trade per exit rule, and each strategy + exit rule pair holds at most
+    `max_open_per_strategy` trades. Each candle adds one IDLE row holding every strategy's decision, plus one row per trade
     opened or closed.
     """
-    tf, risk = cfg["timeframe"], cfg["risk"]
+    tf = cfg["timeframe"]
     bar_seconds = FRAME_SECONDS[tf]
-    max_open = int(risk["max_open_per_strategy"])
+    max_open = int(cfg["risk"]["max_open_per_strategy"])
     spread_max = float(cfg["filters"]["spread_pct_max"])
     rows: List[Dict[str, Any]] = []
     for i in todo:
@@ -303,7 +307,9 @@ def process_bars(
             if direction is None:
                 decisions[name] = reason or "NO_SETUP"
                 continue
-            if sum(p.get("strategy", DEFAULT_STRATEGY) == name for p in positions) >= max_open:
+            held = [p.get("exit_rule", DEFAULT_EXIT_RULE) for p in positions if p.get("strategy", DEFAULT_STRATEGY) == name]
+            free = [k for k in cfg["exit_rules"] if held.count(k) < max_open]
+            if not free:
                 decisions[name] = "POSITION_OPEN"
                 continue
             if direction not in options:
@@ -320,33 +326,21 @@ def process_bars(
                 decisions[name] = "NO_OPTION_PRICE"
                 continue
             decisions[name] = "BUY_CALL" if direction == "UP" else "BUY_PUT"
-            pos = {
-                "trade_id": make_trade_id(name, common["bar_key"], symbol),
-                "strategy": name,
-                "bar_utc": bar_utc,
-                "bar_key": common["bar_key"],
-                "symbol": symbol,
-                "entry_ts_utc": iso(at),
-                "entry_price": round(mark * (1 + spread_pct / 200.0), 4),
-                "spread_pct": spread_pct,
-                "bars_held": 0,
-                "tp_pct": float(risk["tp_pct"]),
-                "sl_pct": float(risk["sl_pct"]),
-                "max_hold_bars": int(risk["max_hold_bars"]),
-            }
-            positions.append(pos)
-            opened.append({
-                **common,
-                "trade_id": pos["trade_id"],
-                "strategy": name,
-                "status": "OPEN",
-                "signal": "PAPER_LONG_ENTRY",
-                "symbol": symbol,
-                "entry_price": pos["entry_price"],
-                "spread_pct": spread_pct,
-                "spot": spot,
-                "live_orders_enabled": False,
-            })
+            for rule_key in free:
+                rule = cfg["exit_rules"][rule_key]
+                trade = {
+                    "trade_id": make_trade_id(name, rule_key, common["bar_key"], symbol),
+                    "strategy": name,
+                    "exit_rule": rule_key,
+                    "symbol": symbol,
+                    "entry_price": round(mark * (1 + spread_pct / 200.0), 4),
+                    "spread_pct": spread_pct,
+                    "tp_pct": rule["tp_pct"],
+                    "sl_pct": rule["sl_pct"],
+                    "max_hold_bars": int(rule["max_hold_bars"]),
+                }
+                positions.append({**trade, "bar_utc": bar_utc, "bar_key": common["bar_key"], "entry_ts_utc": iso(at), "bars_held": 0})
+                opened.append({**common, **trade, "status": "OPEN", "signal": "PAPER_LONG_ENTRY", "spot": spot, "live_orders_enabled": False})
         rows.append({
             **common,
             "status": "IDLE",
@@ -411,9 +405,9 @@ def main() -> None:
     for row in rows:
         append_jsonl(signals_path, row)
         if row["status"] == "OPEN":
-            append_log(log_path, f"ENTRY | trade_id={row['trade_id']} | {row['strategy']} | {row['symbol']} | at={row['ts_utc']}")
+            append_log(log_path, f"ENTRY | trade_id={row['trade_id']} | {row['strategy']}/{row['exit_rule']} | {row['symbol']} | at={row['ts_utc']}")
         elif row["status"] == "CLOSED":
-            append_log(log_path, f"EXIT | trade_id={row['trade_id']} | {row['strategy']} | {row['exit_reason']} | pnl_pct={row['pnl_pct']:+.2f}% | at={row['ts_utc']}")
+            append_log(log_path, f"EXIT | trade_id={row['trade_id']} | {row['strategy']}/{row['exit_rule']} | {row['exit_reason']} | pnl_pct={row['pnl_pct']:+.2f}% | at={row['ts_utc']}")
     save_json(positions_path, positions)
     opened = sum(r["status"] == "OPEN" for r in rows)
     closed = sum(r["status"] == "CLOSED" for r in rows)

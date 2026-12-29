@@ -31,10 +31,10 @@ function allTrades() {
   const build = (r, exit) => {
     const spread = r.spread_pct ?? opened.get(r.trade_id)?.best_option?.spread_pct ?? 0, entry = r.entry_price;
     // The bot sells at mark price minus half the spread, so these are the mark prices that trigger an exit
-    const level = p => entry * (1 + p / 100) / (1 - spread / 200);
-    const tp = r.tp_pct ?? state.cfg.risk.tp_pct, sl = r.sl_pct ?? state.cfg.risk.sl_pct;
-    return { id: r.trade_id, strategy: stratName(stratOf(r)), symbol: r.symbol, entry, spread, tp, sl, target: level(tp), stop: level(sl), start: Date.parse(r.entry_ts_utc) / 1000,
-      held: r.bars_held ?? 0, max: r.max_hold_bars ?? state.cfg.risk.max_hold_bars, pnl: exit ? r.pnl_pct : r.last_pnl_pct, exit };
+    const level = p => !isNum(p) ? null : entry * (1 + p / 100) / (1 - spread / 200);
+    const rule = state.cfg.exit_rules[exitOf(r)] || {}, tp = r.tp_pct ?? rule.tp_pct, sl = r.sl_pct ?? rule.sl_pct;
+    return { id: r.trade_id, strategy: `${stratName(stratOf(r))}, ${exitShort(exitOf(r)).toLowerCase()}`, symbol: r.symbol, entry, spread, tp, sl, target: level(tp), stop: level(sl), start: Date.parse(r.entry_ts_utc) / 1000,
+      held: r.bars_held ?? 0, max: r.max_hold_bars ?? rule.max_hold_bars, pnl: exit ? r.pnl_pct : r.last_pnl_pct, exit };
   };
   const good = t => t.symbol && isNum(t.entry) && isNum(t.start);
   const open = state.positions.map(p => build(p, null)).filter(good);
@@ -60,9 +60,9 @@ function drawLevels() {
   tc.levels.forEach(l => tradeSeries.removePriceLine(l)); tc.levels = [];
   const t = tc.trade; if (!t) return;
   const line = (price, title, color, style) => tc.levels.push(tradeSeries.createPriceLine({ price, title, color: css(color), lineWidth: 2, lineStyle: style, axisLabelVisible: true }));
-  line(t.target, "TP " + signed(t.tp), "--good", LC.LineStyle.Dashed);
+  if (isNum(t.target)) line(t.target, "TP " + signed(t.tp), "--good", LC.LineStyle.Dashed);
   line(t.entry, "Entry", "--series", LC.LineStyle.Solid);
-  line(t.stop, "SL " + signed(t.sl), "--bad", LC.LineStyle.Dashed);
+  if (isNum(t.stop)) line(t.stop, "SL " + signed(t.sl), "--bad", LC.LineStyle.Dashed);
 }
 
 async function loadTrade(reset) {
@@ -90,8 +90,8 @@ function renderTradeStats(mark) {
     item(t.exit ? "Final PnL" : "PnL now", signed(pnl), pnl < 0 ? "no" : "ok", t.exit ? t.exit.reason : "if sold now"),
     item("Entry price", num(t.entry, 1), "", clock(t.start, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
     t.exit ? item("Exit price", num(t.exit.price, 1), "", clock(t.exit.at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : item("Mark price", num(mark, 1), "", "live"),
-    item("Target (TP)", num(t.target, 1), "", t.exit ? signed(t.tp) : signed(t.tp) + ", " + gap(t.target)),
-    item("Stop loss (SL)", num(t.stop, 1), "", t.exit ? signed(t.sl) : signed(t.sl) + ", " + gap(t.stop)),
+    item("Target (TP)", isNum(t.target) ? num(t.target, 1) : "None", "", !isNum(t.target) ? "sells at the time limit" : t.exit ? signed(t.tp) : signed(t.tp) + ", " + gap(t.target)),
+    item("Stop loss (SL)", isNum(t.stop) ? num(t.stop, 1) : "None", "", !isNum(t.stop) ? "can lose more" : t.exit ? signed(t.sl) : signed(t.sl) + ", " + gap(t.stop)),
     t.exit ? item("Held for", t.held * (FRAMES[state.cfg.timeframe] || 300) / 60 + " min") : item("Time limit", left > 0 ? left + " min left" : "Reached", "", left > 0 ? "then the bot sells" : "closes at the bot's next run"));
 }
 

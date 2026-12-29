@@ -219,8 +219,8 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
   <div class="view" id="view-team" hidden>
     <section class="card latest botdata" id="team-now"></section>
     <section class="card kpis botdata" id="team-tiles" aria-label="Bot team results"></section>
-    <section class="card botdata"><h2>The bots</h2><p class="sub">Each bot trades all coins on its own idea. The Master starts by trusting every bot equally, then slowly shifts trust with their results after costs. Trust 100% is an equal share; a muted bot has no say.</p><div id="team-bots"></div></section>
-    <section class="card botdata"><h2>Master positions</h2><p class="sub" id="team-note"></p><div id="team-open"></div></section>
+    <section class="card botdata"><h2>The bots</h2><p class="sub">Each bot trades all coins on its own idea. Each has its own $10,000, so the Master PnL is not the sum of this list: the Master averages their views, and opposite views cancel out, so its positions are small. The Master starts by trusting every bot equally, then slowly shifts trust with their results after costs. Trust 100% is an equal share; a muted bot has no say.</p><div id="team-bots"></div></section>
+    <section class="card botdata"><h2>Master positions</h2><p class="sub" id="team-note"></p><p class="sub" id="team-sum"></p><div id="team-open"></div></section>
     <section class="charts botdata" id="team-charts"></section>
   </div>
   <div class="view" id="view-scouts">
@@ -592,13 +592,13 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=19"></script>
-<script src="trade-chart.js?v=19"></script>
-<script src="team.js?v=19"></script>
-<script src="live-engine.js?v=19"></script>
-<script src="scouts.js?v=19"></script>
-<script src="learner.js?v=19"></script>
-<script src="pro.js?v=19"></script>
+<script src="market.js?v=20"></script>
+<script src="trade-chart.js?v=20"></script>
+<script src="team.js?v=20"></script>
+<script src="live-engine.js?v=20"></script>
+<script src="scouts.js?v=20"></script>
+<script src="learner.js?v=20"></script>
+<script src="pro.js?v=20"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

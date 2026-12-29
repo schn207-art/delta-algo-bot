@@ -17,6 +17,7 @@ function teamLive() {
   const put = (node, v, text = usd(v)) => { node.textContent = isNum(v) ? text : "–"; node.className = tone(v); };
   put($("team-worth"), 0, isNum(master) ? "$" + num(cap + master) : "–"); put($("team-pnl"), master);
   const since = isNum(master) ? master - now.pnl_usd.master : null; put($("team-since"), since);
+  $("team-sum").textContent = isNum(master) ? `Master PnL ${usd(master)} = ${usd(now.pnl_usd.master)} before the last decision, and ${usd(since)} from these positions since then. Fees are included.` : "";
   $("team-next").textContent = left > 0 ? `${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, "0")}:${String(Math.floor(left % 60)).padStart(2, "0")}` : "Due now";
   $("team-next-note").textContent = left > 0 ? "at " + hhmm(saved + TEAM_STEP) + ", shown after the bot's next run" : "arrives with the bot's next run, usually within an hour";
   for (const r of teamCells.bots) put(r.pnl, teamPnl(r.k));
@@ -37,7 +38,10 @@ async function loadTeamCurve() {
   steps.forEach((r, i) => {
     const t0 = r.t / 1000, end = Math.min(steps[i + 1] ? steps[i + 1].t / 1000 : Infinity, nowSec() - 1), held = Object.entries(r.holdings).map(([c, w]) => [c, w, at(c, t0)]);
     if (end < from) return;
-    for (let t = t0; t < end; t += size) points.push({ x: t * 1000, y: r.pnl_usd.master - (t > t0 && !steps[i + 1] ? now.due_cost.master * cap : 0) + held.reduce((a, [c, w, p]) => { const q = at(c, t); return p && q ? a + w * cap * (q / p - 1) : a; }, 0) });
+    const worth = t => r.pnl_usd.master + held.reduce((a, [c, w, p]) => { const q = at(c, t); return p && q ? a + w * cap * (q / p - 1) : a; }, 0);
+    // Costs of a finished step: the part of its saved result that prices do not explain. The current step's cost is known
+    const cost = steps[i + 1] ? worth(steps[i + 1].t / 1000) - steps[i + 1].pnl_usd.master : now.due_cost.master * cap;
+    for (let t = t0; t < end; t += size) points.push({ x: t * 1000, y: worth(t) - (t > t0 ? cost : 0) });
   });
   teamCurve = { key: now.at_utc, points }; drawTeamCurve();
 }
@@ -68,7 +72,7 @@ function renderTeam() {
     el("p", { class: "sub" }, `On $${num(cap, 0)} of paper capital.` + (isNum(mood) ? ` Fear & Greed index: ${mood} of 100, ${moodName}.` : "") + (muted.length ? " Muted for losing: " + muted.join(", ") + "." : ""))));
   $("team-tiles").replaceChildren(
     kpi("Account value", el("span", { id: "team-worth" }, "–"), "started with $" + num(cap, 0)),
-    kpi("Master PnL", el("span", { id: "team-pnl" }, "–"), "since " + time(now.started_utc)),
+    kpi("Master PnL", el("span", { id: "team-pnl" }, "–"), "after fees, since " + time(now.started_utc)),
     kpi("Since last decision", el("span", { id: "team-since" }, "–"), "made at " + hhmm(Date.parse(now.at_utc) / 1000)),
     kpi("Next decision", el("span", { id: "team-next" }, "–"), el("span", { id: "team-next-note" }, "")),
     kpi("Next big event", next ? until(next.t) : "–", next ? next.name + ", " + time(next.t) : "none scheduled"));

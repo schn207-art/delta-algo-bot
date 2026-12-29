@@ -285,3 +285,5 @@
 2026-12-29T10:44:31.893080+00:00 | ENTRY | trade_id=LAB-774C04BB72 | breakout/m100 | ETHUSD | at=2026-12-29T10:40:00+00:00
 2026-12-29T10:44:31.893107+00:00 | ENTRY | trade_id=LAB-92B6AD5542 | breakout/m150 | ETHUSD | at=2026-12-29T10:40:00+00:00
 2026-12-29T10:44:31.995602+00:00 | RUN | 5m candles=2 | opened=3 | closed=1 | open=25
+2026-12-29T10:48:39.804741+00:00 | EXIT | trade_id=LAB-BECA0EC507 | ema_cross/m30 | TP | pnl_pct=+0.48% | at=2026-12-29T10:45:00+00:00
+2026-12-29T10:48:39.805760+00:00 | RUN | 5m candles=1 | opened=0 | closed=1 | open=24

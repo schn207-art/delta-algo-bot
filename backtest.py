@@ -64,6 +64,24 @@ def summarize(pnls: List[float]) -> Dict[str, Any]:
             "low": round(mean - margin, 2), "high": round(mean + margin, 2)}
 
 
+def summarize_rules(closed: List[Dict[str, Any]], rules: Any, strategies: Any, middle: float) -> Dict[str, Any]:
+    """Results per exit rule and strategy. "all" pools every real strategy, leaving out the random baseline."""
+    groups = {name: [name] for name in strategies}
+    groups["all"] = [name for name in strategies if name != "random"]
+    result: Dict[str, Any] = {}
+    for rule in rules:
+        result[rule] = {}
+        for group, names in groups.items():
+            mine = [r for r in closed if r["exit_rule"] == rule and r["strategy"] in names]
+            stats = summarize([r["pnl_pct"] for r in mine])
+            stats["first_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) < middle]).get("avg_pnl")
+            stats["second_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) >= middle]).get("avg_pnl")
+            stats["exits"] = {k: sum(r["exit_reason"] == k for r in mine) for k in ("TP", "SL", "TIME_STOP")}
+            result[rule][group] = stats
+            print(rule, group, stats, flush=True)
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Backtest the paper lab strategies")
     parser.add_argument("--config", default="paper_lab_config.json")
@@ -112,20 +130,8 @@ def main() -> None:
     closed = [r for r in rows if r["status"] == "CLOSED"]
     middle = (start + end) / 2
     result: Dict[str, Any] = {"generated_utc": lab.utc_now_iso(), "from_utc": lab.iso(start), "to_utc": lab.iso(end),
-                              "timeframe": tf, "days": args.days, "spread_pct": args.spread, "exit_rules": {}}
-    for rule in cfg["exit_rules"]:
-        # "all" pools every real strategy, leaving out the random baseline
-        groups = {name: [name] for name in cfg["strategies"]}
-        groups["all"] = [name for name in cfg["strategies"] if name != "random"]
-        result["exit_rules"][rule] = {}
-        for group, names in groups.items():
-            mine = [r for r in closed if r["exit_rule"] == rule and r["strategy"] in names]
-            stats = summarize([r["pnl_pct"] for r in mine])
-            stats["first_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) < middle]).get("avg_pnl")
-            stats["second_half_avg"] = summarize([r["pnl_pct"] for r in mine if lab.parse_iso(r["ts_utc"]) >= middle]).get("avg_pnl")
-            stats["exits"] = {k: sum(r["exit_reason"] == k for r in mine) for k in ("TP", "SL", "TIME_STOP")}
-            result["exit_rules"][rule][group] = stats
-            print(rule, group, stats, flush=True)
+                              "timeframe": tf, "days": args.days, "spread_pct": args.spread,
+                              "exit_rules": summarize_rules(closed, cfg["exit_rules"], cfg["strategies"], middle)}
     Path(args.out).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 

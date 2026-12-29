@@ -38,8 +38,15 @@ def main() -> None:
     signals_path = Path(args.signals)
     positions_path = Path(args.positions)
 
-    rows = load_jsonl_rows(signals_path)
-    open_positions = load_json_safe(positions_path, [])
+    everything = load_jsonl_rows(signals_path)
+    all_positions = load_json_safe(positions_path, [])
+    for market in ("options", "futures"):
+        # Candle rows carry the decisions for both markets
+        rows = [r for r in everything if (r.get("market") or "options") == market or "decisions" in r]
+        report(market, signals_path, rows, [p for p in all_positions if (p.get("market") or "options") == market])
+
+
+def report(market: str, signals_path: Path, rows: List[Dict[str, Any]], open_positions: List[Dict[str, Any]]) -> None:
 
     # Deduplicate closed trades by trade_id if present
     closed_by_id: Dict[str, Dict[str, Any]] = {}
@@ -64,9 +71,9 @@ def main() -> None:
     rejects = Counter(
         reason
         for r in rows
-        for text in [r.get("reject_reason") or "", *(r.get("decisions") or {}).values()]
+        for text in [r.get("reject_reason") or "", *(r.get("decisions" if market == "options" else "futures_decisions") or {}).values()]
         for reason in str(text).split("|")
-        if reason and not reason.startswith("BUY_")
+        if reason and not reason.startswith("BUY_") and reason not in ("LONG", "SHORT")
     )
 
     total_closed = len(closed_trades)
@@ -75,7 +82,7 @@ def main() -> None:
     avg_win = (sum(wins) / len(wins)) if wins else None
     avg_loss = (sum(losses) / len(losses)) if losses else None
 
-    print("=== FAST PAPER LAB REPORT ===")
+    print(f"=== FAST PAPER LAB REPORT: {market.upper()} ===")
     print(f"Signals file   : {signals_path} (rows={len(rows)})")
     print(f"Status counts  : {dict(statuses)}")
     print(f"Reject reasons : {dict(rejects)}")

@@ -28,6 +28,16 @@
     "near": {"name": "Near target: TP 20%, SL 15%, 60 min", "tp_pct": 20.0, "sl_pct": -15.0, "max_hold_bars": 12},
     "long": {"name": "Longer hold: no TP or SL, 2 hours", "tp_pct": null, "sl_pct": null, "max_hold_bars": 24}
   },
+  "futures": {
+    "symbol": "BTCUSD",
+    "taker_fee_pct": 0.05,
+    "gst_pct": 18,
+    "exit_rules": {
+      "fut_small": {"name": "Small move: TP 1%, SL 0.5%, 4 hours", "tp_pct": 1.0, "sl_pct": -0.5, "max_hold_bars": 48},
+      "fut_medium": {"name": "Medium move: TP 2%, SL 1%, 12 hours", "tp_pct": 2.0, "sl_pct": -1.0, "max_hold_bars": 144},
+      "fut_large": {"name": "Large move: TP 3%, SL 1.5%, 24 hours", "tp_pct": 3.0, "sl_pct": -1.5, "max_hold_bars": 288}
+    }
+  },
   "risk": {
     "max_open_per_strategy": 1,
     "risk_per_trade_pct": 1.0

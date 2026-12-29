@@ -61,7 +61,7 @@ def append_log(path: Path, message: str) -> None:
         f.write(f"{utc_now_iso()} | {message}\n")
 
 
-def api_get(path: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+def api_get(path: str, params: Dict[str, Any]) -> Any:
     """GET a public Delta endpoint, retrying twice. Raises if it keeps failing."""
     url = f"{API}{path}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "DeltaAlgoBot-Lab/2.0"})
@@ -370,6 +370,8 @@ def main() -> None:
     if bool(cfg.get("live_orders_enabled", False)):
         raise SystemExit("SAFETY LOCK: live_orders_enabled must remain false in Fast Paper Lab.")
 
+    import futures_lab  # imported here because it builds on this module
+
     storage = cfg["storage"]
     signals_path = Path(storage["signals_file"])
     positions_path = Path(storage["positions_file"])
@@ -397,9 +399,24 @@ def main() -> None:
         def pick(direction: str, spot: float, at: float) -> Dict[str, Any]:
             return pick_option(tickers, direction, spot, cfg["option_selection"], at)
 
-        positions, rows = process_bars(cfg, closed_bars, todo, positions, pick, make_price_lookup(now))
-    except (OSError, json.JSONDecodeError) as exc:
-        append_log(log_path, f"FETCH_WARN: {exc}; these candles will be retried next run")
+        options = [p for p in positions if not futures_lab.is_futures(p)]
+        futures = [p for p in positions if futures_lab.is_futures(p)]
+        options, rows = process_bars(cfg, closed_bars, todo, options, pick, make_price_lookup(now))
+
+        symbol = cfg["futures"]["symbol"]
+        quotes = api_get("/tickers/" + symbol, {})["quotes"]
+        bid, ask = float(quotes["best_bid"]), float(quotes["best_ask"])
+        longest = max(int(rule["max_hold_bars"]) for rule in cfg["futures"]["exit_rules"].values()) * bar_seconds
+        funding = futures_lab.fetch_funding(symbol, oldest - longest - 8 * 3600, now)
+        futures, future_rows, decisions = futures_lab.process_bars(
+            cfg, closed_bars, todo, futures, (ask - bid) / ask * 100.0, funding)
+        for row in rows:
+            if row["status"] == "IDLE":
+                row["futures_decisions"] = decisions[row["bar_key"]]
+        rows = sorted(rows + future_rows, key=lambda r: parse_iso(r["ts_utc"]))
+        positions = options + futures
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        append_log(log_path, f"FETCH_WARN: {type(exc).__name__}: {exc}; these candles will be retried next run")
         return
 
     for row in rows:

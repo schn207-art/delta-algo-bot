@@ -124,7 +124,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <div class="market">
       <section class="card">
         <div class="bar-row"><h2>BTCUSD perpetual</h2><div class="range" id="tf" role="group" aria-label="Candle size"></div></div>
-        <label class="pick sub">Strategy <select id="rule"><option value="all">All strategies</option></select></label>
+        <div class="filters pick"><div class="range mpick" role="group" aria-label="Trades to show"></div><label class="sub">Strategy <select id="rule"><option value="all">All strategies</option></select></label></div>
         <p class="sub" id="ohlc"></p>
         <div id="chart"></div>
         <p class="sub" id="rule-note"></p>
@@ -132,13 +132,13 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
       <section class="card"><h2>Order book</h2><p class="sub">BTCUSD, size in contracts of 0.001 BTC</p><div class="book" id="book"></div></section>
     </div>
     <section class="card botdata" id="trade-card">
-      <div class="bar-row"><h2>Option trade chart</h2><div class="range" id="trade-tf" role="group" aria-label="Candle size"></div></div>
+      <div class="bar-row"><h2 id="trade-title">Trade chart</h2><div class="range" id="trade-tf" role="group" aria-label="Candle size"></div></div>
       <label class="pick sub" hidden>Trade <select id="trade-pick"></select></label>
-      <p class="empty" id="trade-empty">No trades yet. When the bot buys an option, its chart shows here with target and stop loss.</p>
+      <p class="empty" id="trade-empty">No trades yet. When the bot opens a paper trade, its chart shows here with target and stop loss.</p>
       <div id="trade-body" hidden>
         <div class="gates" id="trade-stats"></div>
         <div id="trade-chart"></div>
-        <p class="sub">Mark price of the option. The bot checks target and stop only when a 5-minute candle closes, so a quick touch in between does not close the trade, and the final PnL can be past the line.</p>
+        <p class="sub" id="trade-note"></p>
       </div>
     </section>
     <section class="card latest botdata" id="latest" hidden></section>
@@ -152,6 +152,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     </section>
   </div>
   <div class="view" id="view-bot" hidden>
+    <div class="botdata"><div class="range mpick" role="group" aria-label="Trades to show"></div><p class="sub" id="market-note" style="margin-top:8px"></p></div>
     <section class="card botdata"><h2>Exit rule comparison</h2><p class="sub">Each signal is traded under every exit rule, unless that rule already has a trade open for the same strategy. These totals leave out Random. Choose a rule below to see its details.</p><div id="exits"></div></section>
     <div class="filters botdata"><div class="range" id="range" role="group" aria-label="Time range"></div><label class="sub">Strategy <select id="strategy"></select></label><label class="sub">Exit rule <select id="exit"></select></label></div>
     <section class="card botdata"><h2>Strategy comparison</h2><p class="sub" id="compare-note"></p><div id="compare"></div></section>
@@ -160,7 +161,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
     <section class="card botdata"><h2>Closed trades (latest 100)</h2><div id="closed"></div></section>
     <details class="card botdata"><summary>Candles checked in this range (latest 300)</summary><div id="checks"></div></details>
   </div>
-  <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Bot results cover the current 5-minute strategies only. PnL is a percentage of the option price and leaves out exchange fees.</p>
+  <p class="sub">View only: this page cannot place orders. Market data comes from Delta Exchange India, bot data from GitHub. Times are IST. Bot results cover the current 5-minute strategies only.</p>
 </main>
 <script src="vendor/lightweight-charts.js"></script>
 <script>
@@ -171,15 +172,22 @@ const RANGES = [["24 hours", 1], ["3 days", 3], ["7 days", 7], ["All", Infinity]
 const REASONS = {
   ATR_RATIO_LOW: "Volatility not rising", ATR_RATIO_HIGH: "Volatility rising (old rule)",
   ATR_PCT_LOW: "Volatility too low", SPREAD_WIDE: "Spread too wide", NO_TREND: "No clear trend",
-  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", NO_OPTION_PRICE: "Option price missing", DUPLICATE_BAR: "Candle already checked", NO_SETUP: "No signal", POSITION_OPEN: "Already in a trade", BUY_CALL: "Bought a call", BUY_PUT: "Bought a put",
+  NO_OPTION_QUOTE: "No suitable option", NO_ATR_DATA: "Price data missing", NO_OPTION_PRICE: "Option price missing", DUPLICATE_BAR: "Candle already checked", NO_SETUP: "No signal", POSITION_OPEN: "Already in a trade", BUY_CALL: "Bought a call", BUY_PUT: "Bought a put", LONG: "Opened a long", SHORT: "Opened a short",
 };
 const EXITS = { TP: "Target hit", SL: "Stop loss", TIME_STOP: "Time limit" };
 const $ = id => document.getElementById(id);
-const state = { days: Infinity, strategy: "all", exit: "standard", rows: [], positions: [], cfg: null, backtest: null };
+const state = { market: "options", days: Infinity, strategy: "all", exit: "standard", rows: [], positions: [], cfg: null, tests: {} };
+const MARKETS = { options: "Options", futures: "Futures" };
+const marketOf = r => r.market || "options";
+const inMarket = r => marketOf(r) === state.market;
+const rulesOf = m => (m === "futures" ? state.cfg?.futures?.exit_rules : state.cfg?.exit_rules) || {};
+const backtest = () => state.tests[state.market];
+const decisionsOf = r => state.market === "futures" ? r.futures_decisions || {} : r.decisions || { [stratOf(r)]: r.reject_reason || "NO_SETUP" };
+const isEntry = d => d.startsWith("BUY_") || d === "LONG" || d === "SHORT";
 const stratOf = r => r.strategy || "trend_vol";
 const stratName = k => state.cfg?.strategies?.[k] || k;
 const exitOf = r => r.exit_rule || "standard";
-const exitName = k => state.cfg?.exit_rules?.[k]?.name || k;
+const exitName = k => rulesOf("options")[k]?.name || rulesOf("futures")[k]?.name || k;
 const exitShort = k => exitName(k).split(":")[0];
 const stratKeys = () => Object.keys(state.cfg.strategies || { trend_vol: 1 });
 // Colour belongs to the strategy, whatever is filtered; the random baseline stays grey
@@ -207,6 +215,10 @@ const time = t => new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata"
 const reasons = r => String(r.reject_reason || "").split("|").filter(Boolean);
 const label = c => REASONS[c] || c;
 const optType = s => String(s || "").startsWith("C-") ? "Call" : String(s || "").startsWith("P-") ? "Put" : "–";
+const sideOf = r => marketOf(r) === "futures" ? (r.side === "SHORT" ? "Short" : "Long") : optType(r.symbol);
+const futuresFee = () => { const f = state.cfg?.futures; return f ? f.taker_fee_pct * (1 + f.gst_pct / 100) : 0; };
+// What a trade would make if closed at mark price m, using the bot's own rule for each market
+const gainAt = (r, m) => marketOf(r) === "futures" ? (r.side === "SHORT" ? -1 : 1) * (m / r.entry_price - 1) * 100 - futuresFee() * (1 + m / r.entry_price) : (m * (1 - (r.spread_pct || 0) / 200) / r.entry_price - 1) * 100;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 
 async function get(name) {
@@ -221,7 +233,8 @@ async function load() {
     state.rows = sig.split("\n").flatMap(l => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } })
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
-    state.backtest = await get("backtest_results.json").then(JSON.parse).catch(() => state.backtest);
+    const test = (m, f) => get(f).then(JSON.parse).then(j => { state.tests[m] = j; }).catch(() => {});
+    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
     render(); loadHeld();
   } catch (e) {
@@ -250,14 +263,14 @@ function renderFresh() {
 function renderLatest() {
   const r = state.rows.filter(isCandle).at(-1), box = $("latest");
   box.hidden = !r; if (!r) return;
-  const all = Object.entries(r.decisions || { [stratOf(r)]: r.reject_reason || "NO_SETUP" }), bought = all.filter(([, d]) => d.startsWith("BUY_"));
+  const all = Object.entries(decisionsOf(r)), bought = all.filter(([, d]) => isEntry(d));
   box.replaceChildren(
-    el("div", {}, el("p", { class: "sub" }, "Latest candle checked, " + time(r.t)),
-      el("p", { class: "verdict" }, bought.length ? `${bought.length} paper ${bought.length === 1 ? "trade" : "trades"} opened` : "No new trade"),
+    el("div", {}, el("p", { class: "sub" }, MARKETS[state.market] + ", latest candle checked " + time(r.t)),
+      el("p", { class: "verdict" }, bought.length ? `${bought.length} new ${bought.length === 1 ? "signal" : "signals"} traded` : "No new trade"),
       el("p", { class: "sub" }, `Bitcoin ${num(r.spot, 0)}, volatility (ATR) ${pct(r.atr_pct)}, ATR ratio ${num(r.atr_ratio)}, trend ${r.trend === "UP" ? "up" : r.trend === "DOWN" ? "down" : "flat"}`)),
     el("div", { class: "gates" }, ...all.map(([k, d]) => el("div", { class: "gate" }, el("span", { class: "sub" }, stratName(k)),
-      el("b", { class: d.startsWith("BUY_") ? "ok" : "" }, d.startsWith("BUY_") ? label(d) : d === "POSITION_OPEN" ? "In a trade" : "Waiting"),
-      el("span", { class: "sub" }, d.startsWith("BUY_") ? "this candle" : d.split("|").map(label).join(", "))))));
+      el("b", { class: isEntry(d) ? "ok" : "" }, isEntry(d) ? label(d) : d === "POSITION_OPEN" ? "In a trade" : "Waiting"),
+      el("span", { class: "sub" }, isEntry(d) ? "this candle" : d.split("|").map(label).join(", "))))));
 }
 
 const pnlStats = rows => {
@@ -267,16 +280,16 @@ const pnlStats = rows => {
 
 const verdict = t => !isNum(t.low) ? "–" : t.low > 0 ? "Profitable in test" : t.high < 0 ? "Losing" : "Not proven";
 function renderExits(closed) {
-  const rows = Object.keys(state.cfg.exit_rules).map(k => { const mine = closed.filter(r => exitOf(r) === k && stratOf(r) !== "random");
-    return { k, live: pnlStats(mine), timed: mine.length ? mine.filter(r => r.exit_reason === "TIME_STOP").length / mine.length * 100 : null, bt: state.backtest?.exit_rules?.[k]?.all || {} }; });
+  const rows = Object.keys(rulesOf(state.market)).map(k => { const mine = closed.filter(r => exitOf(r) === k && stratOf(r) !== "random");
+    return { k, live: pnlStats(mine), timed: mine.length ? mine.filter(r => r.exit_reason === "TIME_STOP").length / mine.length * 100 : null, bt: backtest()?.exit_rules?.[k]?.all || {} }; });
   $("exits").replaceChildren(table([["Exit rule", r => exitName(r.k)], ["Paper trades", r => String(r.live.n), 1], ["Paper win rate", r => pct(r.live.win, 0), 1], ["Paper average PnL", r => signed(r.live.avg), 1], ["Closed by time limit", r => pct(r.timed, 0), 1],
     ["Backtest trades", r => String(r.bt.trades ?? "–"), 1], ["Backtest average PnL", r => signed(r.bt.avg_pnl), 1], ["Likely range", r => isNum(r.bt.low) ? signed(r.bt.low) + " to " + signed(r.bt.high) : "–", 1], ["Backtest verdict", r => verdict(r.bt)]], rows, "No exit rules configured"));
 }
 
 function renderCompare(closed) {
-  const b = state.backtest, rows = stratKeys().map(k => ({ k, live: pnlStats(closed.filter(r => stratOf(r) === k)), bt: b?.exit_rules?.[state.exit]?.[k] || {} }));
+  const b = backtest(), rows = stratKeys().map(k => ({ k, live: pnlStats(closed.filter(r => stratOf(r) === k)), bt: b?.exit_rules?.[state.exit]?.[k] || {} }));
   $("compare-note").textContent = exitName(state.exit) + ". Only the entry rule differs between these strategies. A strategy worth keeping must beat Random."
-    + (b ? ` Backtest: ${b.days} days to ${time(b.to_utc)}, real option prices, ${num(b.spread_pct, 1)}% spread, no exchange fees.` : "");
+    + (b ? ` Backtest: ${b.days} days to ${time(b.to_utc)}, ${state.market === "futures" ? `after ${b.taker_fee_pct}% fee per side, ${b.gst_pct}% GST and funding` : `real option prices, ${num(b.spread_pct, 1)}% spread, no exchange fees`}.` : "");
   const swatch = k => { const i = el("i"); i.style.borderColor = `var(${stratColor(k)})`; return el("span", { class: "legend", style: "margin:0;color:inherit" }, el("span", {}, i, stratName(k))); };
   $("compare").replaceChildren(table([["Strategy", r => swatch(r.k)], ["", r => { const b = el("button", { type: "button", class: "small", "aria-label": "Show " + stratName(r.k) + " on the chart" }, "Chart"); b.onclick = () => showRule(r.k); return b; }], ["Paper trades", r => String(r.live.n), 1], ["Paper win rate", r => pct(r.live.win, 0), 1], ["Paper average PnL", r => signed(r.live.avg), 1],
     ["Backtest trades", r => String(r.bt.trades ?? "–"), 1], ["Backtest win rate", r => pct(r.bt.win_rate, 0), 1], ["Backtest average PnL", r => signed(r.bt.avg_pnl), 1],
@@ -355,8 +368,8 @@ function lineChart(title, sub, pts, fmt, ref) {
 }
 
 function reasonChart(rows) {
-  const pickOf = r => Object.entries(r.decisions || { [stratOf(r)]: r.reject_reason || "" }).filter(([k]) => state.strategy === "all" || k === state.strategy).flatMap(([, d]) => d.split("|"));
-  const n = {}; rows.flatMap(pickOf).filter(c => c && !["DUPLICATE_BAR", "NO_SETUP", "BUY_CALL", "BUY_PUT"].includes(c)).forEach(c => n[c] = (n[c] || 0) + 1);
+  const pickOf = r => Object.entries(decisionsOf(r)).filter(([k]) => state.strategy === "all" || k === state.strategy).flatMap(([, d]) => d.split("|"));
+  const n = {}; rows.flatMap(pickOf).filter(c => c && !["DUPLICATE_BAR", "NO_SETUP", "BUY_CALL", "BUY_PUT", "LONG", "SHORT"].includes(c)).forEach(c => n[c] = (n[c] || 0) + 1);
   const list = Object.entries(n).sort((a, b) => b[1] - a[1]), max = list.length ? list[0][1] : 1;
   return el("div", { class: "card" }, el("h2", {}, "Why trades were skipped"), el("p", { class: "sub" }, "Number of candles, leaving out candles with no signal; one candle can fail for several reasons"),
     list.length ? el("div", { class: "bars" }, ...list.map(([c, v]) => {
@@ -366,11 +379,20 @@ function reasonChart(rows) {
 }
 
 function renderOpen() {
-  // Same rule as the bot: sell at mark price minus half the spread
-  const now = p => { const m = live.held[p.symbol] ?? p.last_mark; return isNum(m) ? m * (1 - (p.spread_pct || 0) / 200) : null; }, gain = p => isNum(now(p)) ? (now(p) / p.entry_price - 1) * 100 : p.last_pnl_pct;
-  $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Strategy", p => stratName(stratOf(p))], ["Exit rule", p => exitShort(exitOf(p))], ["Option", p => p.symbol || "–"], ["Type", p => optType(p.symbol)], ["Entry price", p => num(p.entry_price), 1],
-    ["Sell price now", p => num(now(p)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => isNum(p.tp_pct) ? signed(p.tp_pct) + " / " + signed(p.sl_pct) : "None", 1], ["Candles held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1], ["", chartButton]],
-    state.positions, "No open positions. When the bot buys an option, its live PnL shows here."));
+  const fut = state.market === "futures", mark = p => live.held[p.symbol] ?? p.last_mark, gain = p => isNum(mark(p)) ? gainAt(p, mark(p)) : p.last_pnl_pct;
+  $("open").replaceChildren(table([["Opened", p => time(p.entry_ts_utc)], ["Strategy", p => stratName(stratOf(p))], ["Exit rule", p => exitShort(exitOf(p))], [fut ? "Future" : "Option", p => p.symbol || "–"], ["Type", sideOf], ["Entry price", p => num(p.entry_price), 1],
+    [fut ? "Mark price" : "Sell price now", p => num(fut || !isNum(mark(p)) ? mark(p) : mark(p) * (1 - (p.spread_pct || 0) / 200)), 1], ["PnL now", p => signed(gain(p)), 1], ["Target / stop", p => isNum(p.tp_pct) ? signed(p.tp_pct) + " / " + signed(p.sl_pct) : "None", 1], ["Candles held", p => (p.bars_held ?? 0) + " of " + (p.max_hold_bars ?? "–"), 1], ["", chartButton]],
+    state.positions.filter(inMarket), "No open " + MARKETS[state.market].toLowerCase() + " positions. When the bot opens a paper trade, its live PnL shows here."));
+}
+
+function renderMarket() {
+  for (const box of document.querySelectorAll(".mpick")) box.replaceChildren(...Object.entries(MARKETS).map(([k, name]) => {
+    const b = el("button", { type: "button", "aria-pressed": String(k === state.market) }, name + " trades");
+    b.onclick = () => { state.market = k; tc.picked = null; buildOverlays(); render(); loadHeld(); box.querySelector("[aria-pressed=true]").focus(); }; return b;
+  }));
+  $("market-note").textContent = state.market === "futures"
+    ? "BTCUSD perpetual, long or short. PnL is a percentage of the full position without leverage, after exchange fees, GST and funding. Leverage multiplies wins and losses alike."
+    : "The bot buys calls and puts. PnL is a percentage of the option price and leaves out exchange fees, so do not compare it directly with futures PnL.";
 }
 
 function showRule(k) {
@@ -382,15 +404,17 @@ function showRule(k) {
 function render() {
   const since = state.days === Infinity ? -Infinity : Date.now() - state.days * 864e5;
   const rows = state.rows.filter(r => r.t >= since && r.timeframe === state.cfg.timeframe);
-  const mine = r => exitOf(r) === state.exit && (state.strategy === "all" || stratOf(r) === state.strategy);
+  if (!rulesOf(state.market)[state.exit]) state.exit = Object.keys(rulesOf(state.market))[0];
+  renderMarket();
+  const mine = r => inMarket(r) && exitOf(r) === state.exit && (state.strategy === "all" || stratOf(r) === state.strategy);
   const checks = rows.filter(isCandle), bars = checks;
   const byId = new Map(); rows.filter(r => r.status === "CLOSED").forEach((r, i) => byId.set(r.trade_id || "row" + i, r));
-  const everyClosed = state.rows.filter(r => r.status === "CLOSED" && r.timeframe === state.cfg.timeframe);
+  const everyClosed = state.rows.filter(r => inMarket(r) && r.status === "CLOSED" && r.timeframe === state.cfg.timeframe);
   const closed = [...byId.values()].filter(mine), pnl = closed.map(r => r.pnl_pct).filter(isNum), wins = pnl.filter(p => p > 0);
   $("mode").textContent = state.cfg.live_orders_enabled ? "Warning: live orders setting is ON" : "Paper trading, live orders off";
   renderFresh(); renderLatest(); renderExits(everyClosed); renderCompare(everyClosed.filter(r => r.t >= since && exitOf(r) === state.exit));
   $("strategy").replaceChildren(el("option", { value: "all" }, "All strategies"), ...stratKeys().map(k => el("option", { value: k }, stratName(k)))); $("strategy").value = state.strategy;
-  $("exit").replaceChildren(...Object.keys(state.cfg.exit_rules).map(k => el("option", { value: k }, exitName(k)))); $("exit").value = state.exit;
+  $("exit").replaceChildren(...Object.keys(rulesOf(state.market)).map(k => el("option", { value: k }, exitName(k)))); $("exit").value = state.exit;
   $("range").replaceChildren(...RANGES.map(([name, d]) => {
     const b = el("button", { type: "button", "aria-pressed": String(d === state.days) }, name);
     b.onclick = () => { state.days = d; render(); $("range").querySelector("[aria-pressed=true]").focus(); }; return b;
@@ -410,9 +434,9 @@ function render() {
     reasonChart(bars));
   $("charts").replaceChildren(...cards); cards.forEach(c => c.draw && c.draw());
   fillRules(); renderOpen(); drawMarkers(); syncTrades();
-  $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Strategy", r => stratName(stratOf(r))], ["Option", r => r.symbol || "–"], ["Type", r => optType(r.symbol)], ["Entry price", r => num(r.entry_price), 1],
-    ["Exit price", r => num(r.exit_price), 1], ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"], ["", chartButton]], closed.slice().reverse().slice(0, 100), "No closed trades in this range. They appear here once a paper trade finishes."));
-  const said = r => Object.entries(r.decisions || {}).filter(([k, d]) => (state.strategy === "all" || k === state.strategy) && d !== "NO_SETUP").map(([k, d]) => stratName(k) + ": " + d.split("|").map(label).join(", ").toLowerCase()).join("; ") || reasons(r).map(label).join(", ") || "No signal";
+  $("closed").replaceChildren(table([["Closed", r => time(r.t)], ["Strategy", r => stratName(stratOf(r))], [state.market === "futures" ? "Future" : "Option", r => r.symbol || "–"], ["Type", sideOf], ["Entry price", r => num(r.entry_price), 1],
+    ["Exit price", r => num(r.exit_price), 1], ...(state.market === "futures" ? [["Fees", r => pct(r.fees_pct), 1], ["Funding", r => pct(r.funding_pct), 1]] : []), ["PnL", r => signed(r.pnl_pct), 1], ["Reason", r => EXITS[r.exit_reason] || r.exit_reason || "–"], ["", chartButton]], closed.slice().reverse().slice(0, 100), "No closed trades in this range. They appear here once a paper trade finishes."));
+  const said = r => Object.entries(decisionsOf(r)).filter(([k, d]) => (state.strategy === "all" || k === state.strategy) && d !== "NO_SETUP").map(([k, d]) => stratName(k) + ": " + d.split("|").map(label).join(", ").toLowerCase()).join("; ") || reasons(r).map(label).join(", ") || "No signal";
   $("checks").replaceChildren(table([["Candle closed", r => time(r.t)], ["Bitcoin close", r => num(r.close_15m ?? r.spot, 0), 1], ["Trend", r => r.trend || "–"], ["ATR", r => pct(r.atr_pct), 1], ["ATR ratio", r => num(r.atr_ratio), 1], ["Decisions", said]], checks.slice().reverse().slice(0, 300), "No candles in this range"));
 }
 $("strategy").onchange = e => { state.strategy = e.target.value; render(); };
@@ -421,8 +445,8 @@ $("refresh").onclick = () => { load(); pollMarket(); };
 let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=7"></script>
-<script src="trade-chart.js?v=7"></script>
+<script src="market.js?v=8"></script>
+<script src="trade-chart.js?v=8"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

@@ -54,14 +54,15 @@ const ind = {
 };
 const RULES = {
   all: { text: "Trades from every strategy. The line is the 20-candle average.", lines: [["20-candle average", "--series", b => ind.sma(b, 20)]] },
-  trend_vol: { text: "Buys when volatility rises: a call above the line, a put below it.", lines: [["20-candle average", "--series", b => ind.sma(b, 20)]] },
-  ema_cross: { text: "Buys a call when the fast line crosses above the slow line, a put when it crosses below.", lines: [["Fast EMA (9)", "--series", b => ind.ema(b, 9)], ["Slow EMA (21)", "--s2", b => ind.ema(b, 21)]] },
-  breakout: { text: "Buys a call when a candle closes above the upper line, a put when it closes below the lower line.", lines: [["20-candle high", "--series", b => ind.high(b, 20)], ["20-candle low", "--s2", b => ind.low(b, 20)]] },
-  rsi_reversal: { text: "Buys a call when RSI climbs back above 30, a put when it falls back below 70. It lost money in the backtest.", lines: [["RSI (14)", "--series", b => ind.rsi(b, 14), 1]] },
-  random: { text: "Buys calls and puts by coin flip. It has no indicator; real strategies must beat it.", lines: [] },
+  trend_vol: { text: "When volatility rises, the bot {up} above the line and {down} below it.", lines: [["20-candle average", "--series", b => ind.sma(b, 20)]] },
+  ema_cross: { text: "The bot {up} when the fast line crosses above the slow line and {down} when it crosses below.", lines: [["Fast EMA (9)", "--series", b => ind.ema(b, 9)], ["Slow EMA (21)", "--s2", b => ind.ema(b, 21)]] },
+  breakout: { text: "The bot {up} when a candle closes above the upper line and {down} when it closes below the lower line.", lines: [["20-candle high", "--series", b => ind.high(b, 20)], ["20-candle low", "--s2", b => ind.low(b, 20)]] },
+  rsi_reversal: { text: "The bot {up} when RSI climbs back above 30 and {down} when it falls back below 70.", lines: [["RSI (14)", "--series", b => ind.rsi(b, 14), 1]] },
+  random: { text: "The bot {up} or {down} by coin flip. It has no indicator; real strategies must beat it.", lines: [] },
 };
 let overlays = [];
 function buildOverlays() {
+  const fut = state.market === "futures";
   overlays.forEach(o => chart.removeSeries(o.series));
   overlays = (RULES[live.rule] || RULES.random).lines.map(([name, color, calc, pane]) => {
     const series = chart.addSeries(LC.LineSeries, { color: css(color), lineWidth: 2, lastValueVisible: !!pane, priceLineVisible: false, crosshairMarkerVisible: false,
@@ -73,7 +74,7 @@ function buildOverlays() {
     return { name, color, calc, series };
   });
   $("rule-note").replaceChildren(...overlays.map(o => { const k = el("span", { class: "key" }); k.style.borderTopColor = `var(${o.color})`; return el("span", { class: "keyname" }, k, o.name); }),
-    (RULES[live.rule]?.text || "") + (live.tf === "5m" || live.rule === "random" ? "" : " The bot itself uses 5m candles, so lines on this chart differ from what it sees."), " Up arrows are paper buys (C call, P put), down arrows are sells.");
+    (RULES[live.rule]?.text || "").replace("{up}", fut ? "goes long" : "buys a call").replace("{down}", fut ? "goes short" : "buys a put") + (live.tf === "5m" || live.rule === "random" ? "" : " The bot itself uses 5m candles, so lines on this chart differ from what it sees."), fut ? " Blue arrows open a paper trade (L long, S short), grey arrows close it." : " Up arrows are paper buys (C call, P put), down arrows are sells.");
   fillOverlays();
 }
 function fillOverlays() {
@@ -141,11 +142,17 @@ function drawMarkers() {
   const step = FRAMES[live.tf], first = live.bars[0].time, out = [], seen = new Set();
   const add = (t, m) => { const at = Math.floor(t / 1000 / step) * step; if (at >= first) out.push({ time: at, ...m }); };
   for (const r of state.rows) {
+    if (!inMarket(r)) continue;
     if (live.rule !== "all" && stratOf(r) !== live.rule) continue;
     // One signal is traded once per exit rule; draw a single arrow for it
-    const id = [r.status, stratOf(r), r.t].join();
+    const id = [r.status, stratOf(r), r.t, r.side].join();
     if (seen.has(id)) continue;
     seen.add(id);
+    if (marketOf(r) === "futures") {
+      const open = r.status === "OPEN", up = open === (r.side === "LONG"); // opening a long and closing a short are both buys
+      add(r.t, { position: up ? "belowBar" : "aboveBar", shape: up ? "arrowUp" : "arrowDown", color: css(open ? "--series" : "--ink2"), text: open ? r.side[0] : "" });
+      continue;
+    }
     if (r.status === "OPEN") add(r.t, { position: "belowBar", shape: "arrowUp", color: css("--series"), text: optType(r.symbol || r.best_option?.symbol)[0] });
     if (r.status === "CLOSED") add(r.t, { position: "aboveBar", shape: "arrowDown", color: css("--ink2") });
   }
@@ -210,7 +217,7 @@ function renderChain() {
 
 /* ---- Polling ---- */
 async function loadHeld() {
-  const names = [...new Set(state.positions.map(p => p.symbol).filter(Boolean))];
+  const names = [...new Set(state.positions.filter(inMarket).map(p => p.symbol).filter(Boolean))];
   const got = await Promise.all(names.map(n => delta("tickers/" + encodeURIComponent(n)).then(t => [n, val(t.mark_price)]).catch(() => [n, NaN])));
   live.held = Object.fromEntries(got.filter(g => g[1] > 0));
   if (names.length) renderOpen();

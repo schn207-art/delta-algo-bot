@@ -1,0 +1,270 @@
+{
+  "generated_utc": "2026-12-29T06:27:35.012116+00:00",
+  "from_utc": "2026-07-02T06:22:17.063245+00:00",
+  "to_utc": "2026-12-29T06:22:17.063245+00:00",
+  "timeframe": "5m",
+  "days": 180,
+  "spread_pct": 0.002,
+  "taker_fee_pct": 0.05,
+  "gst_pct": 18,
+  "exit_rules": {
+    "fut_small": {
+      "trend_vol": {
+        "trades": 997,
+        "win_rate": 34.5,
+        "avg_pnl": -0.11,
+        "low": -0.16,
+        "high": -0.07,
+        "first_half_avg": -0.19,
+        "second_half_avg": -0.09,
+        "exits": {
+          "TP": 297,
+          "SL": 615,
+          "TIME_STOP": 85
+        }
+      },
+      "ema_cross": {
+        "trades": 1043,
+        "win_rate": 35.3,
+        "avg_pnl": -0.12,
+        "low": -0.16,
+        "high": -0.09,
+        "first_half_avg": -0.11,
+        "second_half_avg": -0.13,
+        "exits": {
+          "TP": 190,
+          "SL": 484,
+          "TIME_STOP": 369
+        }
+      },
+      "breakout": {
+        "trades": 1580,
+        "win_rate": 32.7,
+        "avg_pnl": -0.13,
+        "low": -0.16,
+        "high": -0.1,
+        "first_half_avg": -0.15,
+        "second_half_avg": -0.12,
+        "exits": {
+          "TP": 336,
+          "SL": 807,
+          "TIME_STOP": 437
+        }
+      },
+      "rsi_reversal": {
+        "trades": 918,
+        "win_rate": 35.4,
+        "avg_pnl": -0.15,
+        "low": -0.19,
+        "high": -0.11,
+        "first_half_avg": -0.11,
+        "second_half_avg": -0.18,
+        "exits": {
+          "TP": 154,
+          "SL": 475,
+          "TIME_STOP": 289
+        }
+      },
+      "random": {
+        "trades": 1414,
+        "win_rate": 36.0,
+        "avg_pnl": -0.1,
+        "low": -0.13,
+        "high": -0.07,
+        "first_half_avg": -0.12,
+        "second_half_avg": -0.08,
+        "exits": {
+          "TP": 287,
+          "SL": 657,
+          "TIME_STOP": 470
+        }
+      },
+      "all": {
+        "trades": 4538,
+        "win_rate": 34.2,
+        "avg_pnl": -0.13,
+        "low": -0.15,
+        "high": -0.11,
+        "first_half_avg": -0.14,
+        "second_half_avg": -0.12,
+        "exits": {
+          "TP": 977,
+          "SL": 2381,
+          "TIME_STOP": 1180
+        }
+      }
+    },
+    "fut_medium": {
+      "trend_vol": {
+        "trades": 474,
+        "win_rate": 36.7,
+        "avg_pnl": -0.1,
+        "low": -0.21,
+        "high": 0.02,
+        "first_half_avg": -0.14,
+        "second_half_avg": -0.08,
+        "exits": {
+          "TP": 123,
+          "SL": 260,
+          "TIME_STOP": 91
+        }
+      },
+      "ema_cross": {
+        "trades": 471,
+        "win_rate": 36.5,
+        "avg_pnl": -0.2,
+        "low": -0.3,
+        "high": -0.1,
+        "first_half_avg": -0.12,
+        "second_half_avg": -0.25,
+        "exits": {
+          "TP": 69,
+          "SL": 229,
+          "TIME_STOP": 173
+        }
+      },
+      "breakout": {
+        "trades": 615,
+        "win_rate": 38.7,
+        "avg_pnl": -0.09,
+        "low": -0.18,
+        "high": 0.01,
+        "first_half_avg": -0.11,
+        "second_half_avg": -0.08,
+        "exits": {
+          "TP": 134,
+          "SL": 293,
+          "TIME_STOP": 188
+        }
+      },
+      "rsi_reversal": {
+        "trades": 492,
+        "win_rate": 37.0,
+        "avg_pnl": -0.21,
+        "low": -0.31,
+        "high": -0.11,
+        "first_half_avg": -0.1,
+        "second_half_avg": -0.27,
+        "exits": {
+          "TP": 77,
+          "SL": 250,
+          "TIME_STOP": 165
+        }
+      },
+      "random": {
+        "trades": 571,
+        "win_rate": 38.0,
+        "avg_pnl": -0.14,
+        "low": -0.23,
+        "high": -0.04,
+        "first_half_avg": -0.19,
+        "second_half_avg": -0.1,
+        "exits": {
+          "TP": 102,
+          "SL": 271,
+          "TIME_STOP": 198
+        }
+      },
+      "all": {
+        "trades": 2052,
+        "win_rate": 37.3,
+        "avg_pnl": -0.14,
+        "low": -0.2,
+        "high": -0.09,
+        "first_half_avg": -0.12,
+        "second_half_avg": -0.16,
+        "exits": {
+          "TP": 403,
+          "SL": 1032,
+          "TIME_STOP": 617
+        }
+      }
+    },
+    "fut_large": {
+      "trend_vol": {
+        "trades": 269,
+        "win_rate": 43.1,
+        "avg_pnl": 0.07,
+        "low": -0.16,
+        "high": 0.3,
+        "first_half_avg": 0.08,
+        "second_half_avg": 0.06,
+        "exits": {
+          "TP": 68,
+          "SL": 126,
+          "TIME_STOP": 75
+        }
+      },
+      "ema_cross": {
+        "trades": 250,
+        "win_rate": 42.8,
+        "avg_pnl": -0.13,
+        "low": -0.34,
+        "high": 0.07,
+        "first_half_avg": 0.07,
+        "second_half_avg": -0.27,
+        "exits": {
+          "TP": 41,
+          "SL": 117,
+          "TIME_STOP": 92
+        }
+      },
+      "breakout": {
+        "trades": 307,
+        "win_rate": 45.9,
+        "avg_pnl": 0.07,
+        "low": -0.13,
+        "high": 0.27,
+        "first_half_avg": 0.12,
+        "second_half_avg": 0.04,
+        "exits": {
+          "TP": 67,
+          "SL": 132,
+          "TIME_STOP": 108
+        }
+      },
+      "rsi_reversal": {
+        "trades": 279,
+        "win_rate": 40.5,
+        "avg_pnl": -0.13,
+        "low": -0.33,
+        "high": 0.08,
+        "first_half_avg": -0.13,
+        "second_half_avg": -0.12,
+        "exits": {
+          "TP": 48,
+          "SL": 132,
+          "TIME_STOP": 99
+        }
+      },
+      "random": {
+        "trades": 304,
+        "win_rate": 39.8,
+        "avg_pnl": -0.08,
+        "low": -0.28,
+        "high": 0.12,
+        "first_half_avg": -0.09,
+        "second_half_avg": -0.07,
+        "exits": {
+          "TP": 59,
+          "SL": 142,
+          "TIME_STOP": 103
+        }
+      },
+      "all": {
+        "trades": 1105,
+        "win_rate": 43.2,
+        "avg_pnl": -0.03,
+        "low": -0.13,
+        "high": 0.08,
+        "first_half_avg": 0.03,
+        "second_half_avg": -0.06,
+        "exits": {
+          "TP": 224,
+          "SL": 507,
+          "TIME_STOP": 374
+        }
+      }
+    }
+  }
+}

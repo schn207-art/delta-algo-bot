@@ -174,7 +174,7 @@
       "LINKUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.027},
       "BCHUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.017},
       "UNIUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.065},
-      "AAVEUSD": {"leverage": 50, "maintenance_pct": 1, "spread_pct": 0.032},
+      "AAVEUSD": {"leverage": 25, "maintenance_pct": 1, "spread_pct": 0.032},
       "ADAUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.163},
       "AVAXUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.072},
       "DOTUSD": {"leverage": 50, "maintenance_pct": 0.5, "spread_pct": 0.039},

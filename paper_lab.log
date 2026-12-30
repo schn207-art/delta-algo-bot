@@ -430,3 +430,7 @@
 2026-12-30T11:19:43.417853+00:00 | SCOUTS | opened=315 | closed=272 | open=995
 2026-12-30T11:19:43.417888+00:00 | LEARNER | taken=1 | open=1 | learned to 2026-12-29
 2026-12-30T11:19:43.417911+00:00 | PRO | opened=0 | closed=0 | open=2 | worth=$9815.11
+2026-12-30T12:00:28.369054+00:00 | ENTRY | trade_id=LAB-E50B422606 | ema_trend/trail | ETHUSD | at=2026-12-30T12:00:00+00:00
+2026-12-30T12:00:28.372497+00:00 | RUN | 5m candles=9 | opened=1 | closed=0 | open=7
+2026-12-30T12:00:28.372516+00:00 | SCOUTS | opened=243 | closed=295 | open=943
+2026-12-30T12:00:28.372528+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-29

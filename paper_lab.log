@@ -442,3 +442,11 @@
 2026-12-30T14:00:30.730163+00:00 | SCOUTS | opened=254 | closed=164 | open=1089
 2026-12-30T14:00:30.730180+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-29
 2026-12-30T14:00:30.730200+00:00 | PRO | opened=0 | closed=0 | open=2 | worth=$9823.90
+2026-12-30T14:56:06.999042+00:00 | EXIT | trade_id=LAB-55CFED1DED | breakout/m100 | SL | pnl_pct=-1.10% | at=2026-12-30T14:20:00+00:00
+2026-12-30T14:56:06.999097+00:00 | EXIT | trade_id=LAB-71CE708438 | breakout/m150 | SL | pnl_pct=-1.10% | at=2026-12-30T14:20:00+00:00
+2026-12-30T14:56:06.999291+00:00 | EXIT | trade_id=LAB-9E8DB34F31 | ema_cross/m100 | SL | pnl_pct=-1.10% | at=2026-12-30T14:55:00+00:00
+2026-12-30T14:56:06.999314+00:00 | EXIT | trade_id=LAB-B32FF6E1D8 | ema_cross/m150 | SL | pnl_pct=-1.10% | at=2026-12-30T14:55:00+00:00
+2026-12-30T14:56:07.001656+00:00 | RUN | 5m candles=11 | opened=0 | closed=4 | open=3
+2026-12-30T14:56:07.001683+00:00 | SCOUTS | opened=608 | closed=773 | open=924
+2026-12-30T14:56:07.001693+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-29
+2026-12-30T14:56:07.001702+00:00 | PRO | opened=0 | closed=0 | open=2 | worth=$9832.56

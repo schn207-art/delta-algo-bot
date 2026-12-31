@@ -561,3 +561,8 @@
 2026-12-31T16:25:31.845200+00:00 | SCOUTS | opened=708 | closed=843 | open=383
 2026-12-31T16:25:31.845212+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-30
 2026-12-31T16:25:31.845221+00:00 | PRO | opened=0 | closed=0 | open=1 | worth=$9583.00
+2026-12-31T17:24:02.581440+00:00 | EXIT | trade_id=LAB-94AAF3946A | random/trail | TRAIL | pnl_pct=+1.06% | at=2026-12-31T17:00:00+00:00
+2026-12-31T17:24:02.583144+00:00 | RUN | 5m candles=11 | opened=0 | closed=1 | open=3
+2026-12-31T17:24:02.583163+00:00 | SCOUTS | opened=352 | closed=327 | open=408
+2026-12-31T17:24:02.583174+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-30
+2026-12-31T17:24:02.583185+00:00 | PRO | opened=0 | closed=0 | open=1 | worth=$9629.28

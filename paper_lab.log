@@ -601,3 +601,7 @@
 2027-01-01T00:22:53.317295+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-30
 2027-01-01T00:22:53.317307+00:00 | LEARNER | learned 7289 trades up to 2026-12-31
 2027-01-01T00:22:53.317318+00:00 | PRO | opened=0 | closed=0 | open=2 | worth=$9589.22
+2027-01-01T01:47:43.262269+00:00 | RUN | 5m candles=17 | opened=0 | closed=0 | open=3
+2027-01-01T01:47:43.262298+00:00 | SCOUTS | opened=398 | closed=365 | open=1112
+2027-01-01T01:47:43.262316+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-31
+2027-01-01T01:47:43.262331+00:00 | PRO | opened=0 | closed=0 | open=2 | worth=$9582.38

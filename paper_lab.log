@@ -713,3 +713,9 @@
 2027-01-01T22:59:16.404672+00:00 | RUN | 5m candles=7 | opened=0 | closed=0 | open=2
 2027-01-01T22:59:16.404712+00:00 | SCOUTS | opened=231 | closed=355 | open=336
 2027-01-01T22:59:16.404737+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-31
+2027-01-01T23:37:45.171062+00:00 | EXIT | trade_id=LAB-D1ECB7643C | random/trail | TRAIL | pnl_pct=+0.38% | at=2027-01-01T23:00:00+00:00
+2027-01-01T23:37:45.173214+00:00 | RUN | 5m candles=8 | opened=0 | closed=1 | open=1
+2027-01-01T23:37:45.173237+00:00 | SCOUTS | opened=204 | closed=218 | open=322
+2027-01-01T23:37:45.173250+00:00 | LEARNER | taken=2 | open=0 | learned to 2026-12-31
+2027-01-01T23:37:45.173259+00:00 | PRO | opened=0 | closed=0 | open=3 | worth=$9704.04
+2027-01-01T23:37:45.173265+00:00 | MOMENTUM | opened=0 | closed=0 | open=0 | worth=$10000.00

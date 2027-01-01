@@ -354,6 +354,7 @@ setInterval(() => {
   if (live.view === "scouts") { renderKpis(); tickRows(); tickChart2(); if (sc.shown) renderChartHead(); }
   if (live.view === "team") { teamLive(); if (beat % 300 === 0) loadTeamCurve().catch(e => console.warn(e)); }
   if (live.view === "pro") proLive();
+  if (live.view === "momentum") momLive();
   if (Date.now() - sc.heard > 15000 && beat % 10 === 0) { connect(); loadScoutQuotes().catch(() => {}); }
   if (sc.base && nowSec() - 8 > sc.next + LiveEngine.STEP && (!sc.failed || beat % 15 === 0)) advance();
 }, 1000);

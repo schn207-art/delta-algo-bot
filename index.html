@@ -162,6 +162,7 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
       <button type="button" data-view="scouts" aria-pressed="true">Live</button>
       <button type="button" data-view="analysis" aria-pressed="false">Analysis</button>
       <button type="button" data-view="learner" aria-pressed="false">Learner</button>
+      <button type="button" data-view="momentum" aria-pressed="false">Momentum</button>
       <button type="button" data-view="pro" aria-pressed="false">Pro trader</button>
       <button type="button" data-view="team" aria-pressed="false">Bot team</button>
       <button type="button" data-view="market" aria-pressed="false">Market</button>
@@ -254,6 +255,20 @@ button.small { min-height:32px; padding:0 10px; font-size:13px; }
       <section class="card botdata"><h2>Latest lesson</h2><p class="sub" id="learner-day-note"></p><div class="charts"><div id="learner-ideas" style="min-width:0"></div><div id="learner-coins" style="min-width:0"></div></div></section>
       <section class="card botdata"><h2>Backtest: it learned to lose less, not yet to profit</h2><p class="sub">Each day it knew only trades closed before that day. Entries use the next candle's open price. The 2026 sample is too small to prove anything.</p><div id="learner-test"></div></section>
       <section class="card botdata"><h2>Closed trades</h2><div id="learner-closed" class="tall"></div></section>
+    </div>
+  </div>
+  <div class="view" id="view-momentum" hidden>
+    <section class="card botdata" id="mom-wait"><p class="empty">The Momentum bot starts with the next run of the bot.</p></section>
+    <div class="view" id="mom-body" hidden>
+      <section class="card kpis botdata" id="mom-kpis" aria-label="Momentum bot results"></section>
+      <section class="card botdata"><h2>Open trades</h2><p class="sub" id="mom-stopped"></p><div id="mom-open"></div></section>
+      <div class="charts botdata">
+        <section class="card"><h2>How it decides</h2><p id="mom-rule" style="margin-top:8px"></p><p class="sub" id="mom-risk" style="margin-top:8px"></p></section>
+        <section class="card"><h2>If the weekly change were now</h2><p class="sub">For information only. The bot acts on Monday's prices.</p><div id="mom-view" class="tall short"></div></section>
+      </div>
+      <section class="card botdata"><h2>Backtest: promising, not proven</h2><p class="sub">It just missed the pass mark that was set before testing. About two trades in three lose, and a few big winners make the profit. Versions that look back 60 or 90 days earned nothing.</p><div id="mom-test"></div></section>
+      <section class="charts botdata" id="mom-charts"></section>
+      <section class="card botdata"><h2>Closed trades</h2><div id="mom-closed" class="tall"></div></section>
     </div>
   </div>
   <div class="view" id="view-pro" hidden>
@@ -370,9 +385,9 @@ async function load() {
       .filter(r => r && !isNaN(Date.parse(r.ts_utc))).map(r => ({ ...r, t: Date.parse(r.ts_utc) }));
     state.positions = JSON.parse(pos.trim() || "[]"); state.cfg = JSON.parse(cfg);
     const test = (m, f) => loadTest(m, f).catch(() => {});
-    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json"), test("pro", "pro_backtest_results.json"), test("learner", "learner_backtest_results.json")]);
+    await Promise.all([test("options", "backtest_results.json"), test("futures", "futures_backtest_results.json"), test("hourly", "hourly_backtest_results.json"), test("team", "team_backtest_results.json"), test("scout", "scout_backtest_results.json"), test("pro", "pro_backtest_results.json"), test("learner", "learner_backtest_results.json"), test("momentum", "momentum_backtest_results.json")]);
     $("error").hidden = true; $("app").classList.remove("nodata");
-    render(); renderTeam(); renderPro(); renderScouts().catch(e => console.warn(e)); loadHeld();
+    render(); renderTeam(); renderPro(); renderMomentum(); renderScouts().catch(e => console.warn(e)); loadHeld();
   } catch (e) {
     $("error").textContent = "Could not load data from GitHub (" + e.message + "). Check your internet connection, then press Refresh.";
     $("error").hidden = false;
@@ -590,16 +605,17 @@ function render() {
 $("strategy").onchange = e => { state.strategy = e.target.value; render(); };
 $("exit").onchange = e => { state.exit = e.target.value; render(); };
 $("refresh").onclick = () => { load(); pollMarket(); };
-let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
+let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; document.querySelectorAll("#charts > .card, #team-charts > .card, #pro-charts > .card, #mom-charts > .card, #scout-curve > .card").forEach(c => c.draw && c.draw()); } });
 setInterval(load, 5 * 60000); setInterval(renderFresh, 30000);
 </script>
-<script src="market.js?v=21"></script>
-<script src="trade-chart.js?v=21"></script>
-<script src="team.js?v=21"></script>
-<script src="live-engine.js?v=21"></script>
-<script src="scouts.js?v=21"></script>
-<script src="learner.js?v=21"></script>
-<script src="pro.js?v=21"></script>
+<script src="market.js?v=22"></script>
+<script src="trade-chart.js?v=22"></script>
+<script src="team.js?v=22"></script>
+<script src="live-engine.js?v=22"></script>
+<script src="scouts.js?v=22"></script>
+<script src="learner.js?v=22"></script>
+<script src="pro.js?v=22"></script>
+<script src="momentum.js?v=22"></script>
 <script>pollMarket(); load();</script>
 </body>
 </html>

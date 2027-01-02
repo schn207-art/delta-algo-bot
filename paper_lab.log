@@ -805,3 +805,6 @@
 2027-01-02T14:16:34.227230+00:00 | LEARNER | taken=2 | open=0 | learned to 2027-01-01
 2027-01-02T14:16:34.227251+00:00 | PRO | opened=0 | closed=0 | open=3 | worth=$9684.59
 2027-01-02T14:16:34.227271+00:00 | MOMENTUM | opened=0 | closed=0 | open=0 | worth=$10000.00
+2027-01-02T14:56:14.151892+00:00 | RUN | 5m candles=8 | opened=0 | closed=0 | open=2
+2027-01-02T14:56:14.151922+00:00 | SCOUTS | opened=78 | closed=32 | open=664
+2027-01-02T14:56:14.151939+00:00 | LEARNER | taken=2 | open=0 | learned to 2027-01-01

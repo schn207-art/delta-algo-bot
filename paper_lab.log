@@ -735,3 +735,9 @@
 2027-01-02T02:23:08.738508+00:00 | LEARNER | taken=2 | open=0 | learned to 2027-01-01
 2027-01-02T02:23:08.738516+00:00 | PRO | opened=0 | closed=0 | open=3 | worth=$9718.90
 2027-01-02T02:23:08.738523+00:00 | MOMENTUM | opened=0 | closed=0 | open=0 | worth=$10000.00
+2027-01-02T03:19:43.717100+00:00 | ENTRY | trade_id=LAB-9DB30BC452 | ema_trend/trail | ETHUSD | at=2027-01-02T03:00:00+00:00
+2027-01-02T03:19:43.719191+00:00 | RUN | 5m candles=11 | opened=1 | closed=0 | open=2
+2027-01-02T03:19:43.719213+00:00 | SCOUTS | opened=250 | closed=110 | open=604
+2027-01-02T03:19:43.719225+00:00 | LEARNER | taken=2 | open=0 | learned to 2027-01-01
+2027-01-02T03:19:43.719237+00:00 | PRO | opened=0 | closed=0 | open=3 | worth=$9704.03
+2027-01-02T03:19:43.719248+00:00 | MOMENTUM | opened=0 | closed=0 | open=0 | worth=$10000.00
